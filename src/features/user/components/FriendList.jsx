@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Search, X, Phone, MessageSquare, Edit2, UserPlus } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { fetchUsers, setSelectedUserProfile } from '../userSlice';
 import { sendFriendRequest } from "../services/userSocketService";
 import '../../../styles/friend-list.css';
+import UserProfilePanel from "./UserProfilePanel";
 import {checkUserOnline} from "../../presence/services/presenceSocketApi.js";
 
 export const FriendList = () => {
@@ -132,9 +133,9 @@ export const FriendList = () => {
         ...prev,
         [selectedUserProfile.name]: true,
       }));
-      alert(`Đã gửi lời mời kết bạn tới ${selectedUserProfile.name} thành công!`);
+      alert(`Friend request sent to ${selectedUserProfile.name} successfully!`);
     } catch (error) {
-      alert(error.message || 'Gửi lời mời kết bạn thất bại.');
+      alert(error.message || 'Failed to send friend request.');
     }
   };
 
@@ -258,69 +259,12 @@ export const FriendList = () => {
       </div>
 
       {selectedUserProfile && (
-        <div className="zalo-profile-modal-overlay">
-          <div className="zalo-profile-modal">
-            <div className="zalo-profile-header-bar">
-              <span>Thông tin tài khoản</span>
-              <button
-                onClick={() => dispatch(setSelectedUserProfile(null))}
-                className="zalo-profile-close-btn"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="zalo-profile-content">
-              <div className="zalo-profile-cover">
-                <img
-                  src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&auto=format&fit=crop"
-                  alt="Cover"
-                />
-              </div>
-
-              <div className="zalo-profile-user-section">
-                <div className="zalo-profile-avatar-container">
-                  <img
-                    src={
-                      selectedUserProfile.avatar ||
-                      `https://i.pravatar.cc/150?u=${encodeURIComponent(selectedUserProfile.id)}`
-                    }
-                    alt={selectedUserProfile.name}
-                  />
-                </div>
-                <div className="zalo-profile-name-row">
-                  <h3>{selectedUserProfile.name}</h3>
-                  <Edit2 size={16} className="zalo-edit-icon" />
-                </div>
-              </div>
-
-              <div className="zalo-profile-actions">
-                {selectedUserProfile.type === 'friend' ? (
-                  <button className="zalo-action-btn">
-                    <Phone size={18} /> Gọi điện
-                  </button>
-                ) : sentRequests[selectedUserProfile.name] ? (
-                  <button className="zalo-action-btn" disabled style={{ backgroundColor: '#e5e7eb', color: '#6b7280', cursor: 'not-allowed' }}>
-                    <UserPlus size={18} /> Đã gửi yêu cầu
-                  </button>
-                ) : (
-                  <button className="zalo-action-btn" onClick={handleSendFriendRequest}>
-                    <UserPlus size={18} /> Kết bạn
-                  </button>
-                )}
-
-                <button className="zalo-action-btn primary">
-                  <MessageSquare size={18} /> Nhắn tin
-                </button>
-              </div>
-
-              <div className="zalo-profile-section-block">
-                <h4>Hình ảnh</h4>
-                <p className="zalo-empty-photos">Chưa có ảnh nào được chia sẻ</p>
-              </div>
-            </div>
-          </div>
-        </div>
+          <UserProfilePanel
+              user={selectedUserProfile}
+              onClose={() => dispatch(setSelectedUserProfile(null))}
+              sentRequests={sentRequests}
+              onSendFriendRequest={handleSendFriendRequest}
+          />
       )}
     </aside>
   );

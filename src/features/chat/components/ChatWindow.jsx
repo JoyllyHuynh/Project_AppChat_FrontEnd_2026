@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { togglePinMessage, saveEditedMessage, deleteMessageForMe, } from "../chatSlice";
 import ChatInfoPanel from "./ChatInfoPanel";
+import UserProfilePanel from "../../user/components/UserProfilePanel";
 import AddMemberModal from "./AddMemberModal";
 import {
     ArrowLeft,
@@ -124,6 +125,7 @@ function ChatWindow({
     onUpdateConversationName,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+    const [selectedGroupMember, setSelectedGroupMember] = useState(null);
     const [message, setMessage] = useState("");
     const [activeMessageMenu, setActiveMessageMenu] = useState(null);
     const [replyTo, setReplyTo] = useState(null);
@@ -235,6 +237,34 @@ function ChatWindow({
             avatar: member.avatar || member.avatarUrl || "",
         };
     });
+
+    const handleOpenGroupMemberProfile = (senderId) => {
+        if (Number(conversation?.type) !== 1) return;
+
+        const sender = String(senderId || "").trim().toLowerCase();
+
+        const member = roomMembers.find((item) => {
+            const name = String(item.name || "").trim().toLowerCase();
+            const username = String(item.username || "").trim().toLowerCase();
+            const id = String(item.id ?? "").trim().toLowerCase();
+
+            return (
+                name === sender ||
+                username === sender ||
+                id === sender
+            );
+        });
+
+        if (member) {
+            setSelectedGroupMember(member);
+        } else {
+            console.warn(
+                "[GROUP PROFILE] Không tìm thấy thành viên:",
+                senderId,
+                roomMembers
+            );
+        }
+    };
 
     useLayoutEffect(() => {
         if (activeMessageMenu === null) return;
@@ -926,13 +956,30 @@ function ChatWindow({
                                                 }`}
                                         >
                                             {!isMine && (
-                                                <div className="message-avatar message-avatar-fallback">
+                                                <button
+                                                    type="button"
+                                                    className="message-avatar message-avatar-fallback"
+                                                    onClick={() => handleOpenGroupMemberProfile(item.senderId)}
+                                                    title={
+                                                        Number(conversation.type) === 1
+                                                            ? `Xem hồ sơ ${item.senderId}`
+                                                            : ""
+                                                    }
+                                                    style={{
+                                                        border: "none",
+                                                        padding: 0,
+                                                        cursor: Number(conversation.type) === 1
+                                                            ? "pointer"
+                                                            : "default",
+                                                        background: "transparent",
+                                                    }}
+                                                >
                                                     {item.senderId?.charAt(0).toUpperCase() || "?"}
 
                                                     {presenceByUser[item.senderId] === true && (
                                                         <span className="online-indicator"></span>
                                                     )}
-                                                </div>
+                                                </button>
                                             )}
 
                                             <div className="message-content">
@@ -1276,6 +1323,13 @@ function ChatWindow({
                 )}
 
             </div>
+
+            {selectedGroupMember && (
+                <UserProfilePanel
+                    user={selectedGroupMember}
+                    onClose={() => setSelectedGroupMember(null)}
+                />
+            )}
 
             <AddMemberModal
                 isOpen={isAddMemberOpen}
