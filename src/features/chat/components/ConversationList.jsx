@@ -293,7 +293,7 @@ function ConversationList({
                         }`}
                     onClick={() => setSelectedLabelId("all")}
                 >
-                    Tất cả
+                    All
                 </button>
 
                 {labels.map((label) => (
@@ -411,7 +411,7 @@ function ConversationList({
                                             )}
 
                                             {Number(conversation.type) === 0 &&
-                                                onlineStatuses?.[conversation.name?.trim()] === "online" && (
+                                                conversation.status === "online" && (
                                                     <span className="online-indicator"></span>
                                                 )}
                                         </div>
@@ -432,6 +432,17 @@ function ConversationList({
                                                     {conversation.time}
                                                 </span>
                                             </div>
+
+                                            {Number(conversation.type) === 1 &&
+                                                conversation.membersLoaded &&
+                                                conversation.onlineCount > 0 && (
+                                                    <div className="group-online-count">
+                                                        <span className="online-indicator"></span>
+                                                        <span>
+                                                            {conversation.onlineCount} online
+                                                        </span>
+                                                    </div>
+                                                )}
 
                                             <div className="conversation-bottom">
                                                 <p>{conversation.lastMessage}</p>
@@ -454,7 +465,7 @@ function ConversationList({
                                                     {assignedLabel.name}
                                                 </span>
                                             )}
-                                        </div>
+                                        </div>                                        
                                     </button>
 
                                     <button

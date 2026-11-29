@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "./Sidebar";
 import ConversationList from "../../features/chat/components/ConversationList";
 import ChatWindow from "../../features/chat/components/ChatWindow";
@@ -7,11 +7,12 @@ import { currentUser, conversations as initialConversations, initialMessages, } 
 import { getConversationLabelData, saveConversationLabelData, generateLabelId, } from "../../features/chat/services/conversationLabelService";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
-import { fetchChatMessages, fetchRoomChatMessages, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
+import { fetchChatMessages, fetchRoomChatMessages,fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
 import { joinRoom } from "../../features/chat/services/chatSocketService";
-import { checkUserOnline } from "../../features/user/services/userSocketService";
+import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
+import { useLocation, useNavigate } from "react-router-dom";
 
 const parseMessageDate = (value) => {
     if (value == null) return null;
@@ -50,6 +51,9 @@ function MainLayout() {
 
     const { theme, toggleTheme } = useTheme();
 
+    const location = useLocation();
+    const navigate = useNavigate();
+
     const [conversations, setConversations] = useState(() => {
         try {
             const savedConversations = localStorage.getItem(
@@ -66,9 +70,13 @@ function MainLayout() {
     });
 
     const [activeId, setActiveId] = useState(null);
-    const [onlineStatuses, setOnlineStatuses] = useState({});
+
     const activeIdRef = useRef(activeId);
+
+    const requestedRoomMembersRef = useRef(new Set());
+
     const [messages, setMessages] = useState(initialMessages);
+
     const [labelData, setLabelData] = useState(() => ({
         owner: username,
         ...getConversationLabelData(username),
@@ -138,6 +146,51 @@ function MainLayout() {
             );
         }
     };
+
+    useEffect(() => {
+        const targetName = location.state?.selectedConversationName;
+        const targetType = location.state?.type;
+
+        if (!targetName || conversations.length === 0) return;
+
+        const matchedConversation = conversations.find(
+            (item) =>
+                String(item.name || "").trim().toLowerCase() ===
+                String(targetName).trim().toLowerCase() &&
+                (targetType === undefined || Number(item.type) === Number(targetType))
+        );
+
+        if (!matchedConversation) return;
+
+        activeIdRef.current = matchedConversation.id;
+        setActiveId(matchedConversation.id);
+
+        setConversations((prev) =>
+            prev.map((item) =>
+                String(item.id) === String(matchedConversation.id)
+                    ? { ...item, unread: 0 }
+                    : item
+            )
+        );
+
+        if (Number(matchedConversation.type) === 1) {
+            dispatch(
+                fetchRoomChatMessages({
+                    name: matchedConversation.name,
+                    page: 1,
+                })
+            );
+        } else {
+            dispatch(
+                fetchChatMessages({
+                    name: matchedConversation.name,
+                    page: 1,
+                })
+            );
+        }
+
+        navigate(location.pathname, { replace: true, state: null });
+    }, [location.state, location.pathname, conversations, dispatch, navigate]);
 
     const handleSearchUser = async (searchName) => {
         const trimmedName = searchName.trim();
@@ -568,6 +621,7 @@ function MainLayout() {
     const {
         messagesByUser,
         messagesByRoom,
+        membersByRoom,
         loadingByUser,
         loadingByRoom,
         errorByUser,
@@ -584,10 +638,33 @@ function MainLayout() {
         (item) => item.id === activeId
     );
 
-    const activeOnlineStatus =
-    activeConversation && Number(activeConversation.type) === 0
-        ? onlineStatuses[activeConversation.name?.trim()] || "checking"
-        : "unknown";
+    const { conversationsWithStatus, activeConversationWithStatus } =
+        useConversationPresence(conversations, activeConversation);
+    
+    const presenceByUser = useSelector(
+        (state) => state.presence.byUser
+    );
+
+    const conversationsWithGroupPresence = useMemo(() => {
+        return conversationsWithStatus.map((conversation) => {
+            if (Number(conversation.type) !== 1) {
+                return conversation;
+            }
+
+            const members = membersByRoom?.[conversation.name] || [];
+
+            const onlineCount = members.filter(
+                (member) => presenceByUser[member.name] === true
+            ).length;
+
+            return {
+                ...conversation,
+                memberCount: members.length,
+                onlineCount,
+                membersLoaded: Array.isArray(membersByRoom?.[conversation.name]),
+            };
+        });
+    }, [conversationsWithStatus, membersByRoom, presenceByUser]);
 
     const personalConversations = conversations.filter(
         (conversation) => Number(conversation.type) === 0
@@ -596,79 +673,6 @@ function MainLayout() {
     const groupConversations = conversations.filter(
         (conversation) => Number(conversation.type) === 1
     );
-
-    const personalUsernamesKey = JSON.stringify(
-        [...new Set(
-            personalConversations
-                .map((conversation) => conversation.name?.trim())
-                .filter(Boolean)
-        )].sort()
-    );
-
-    useEffect(() => {
-        const usernames = JSON.parse(personalUsernamesKey);
-
-        if (usernames.length === 0) return;
-
-        let cancelled = false;
-        let timeoutId = null;
-
-        setOnlineStatuses((prev) => {
-            const updated = { ...prev };
-
-            usernames.forEach((username) => {
-                if (!updated[username]) {
-                    updated[username] = "checking";
-                }
-            });
-
-            return updated;
-        });
-
-        const checkUsers = async () => {
-            for (const username of usernames) {
-                if (cancelled) return;
-
-                try {
-                    const isOnline = await checkUserOnline(username);
-
-                    if (cancelled) return;
-
-                    setOnlineStatuses((prev) => ({
-                        ...prev,
-                        [username]: isOnline ? "online" : "offline",
-                    }));
-                } catch (error) {
-                    if (cancelled) return;
-
-                    console.error(
-                        `[MAIN ONLINE CHECK] ${username}:`,
-                        error
-                    );
-
-                    setOnlineStatuses((prev) => ({
-                        ...prev,
-                        [username]: "unknown",
-                    }));
-                }
-            }
-
-            if (!cancelled) {
-                timeoutId = setTimeout(checkUsers, 30000);
-            }
-        };
-
-        checkUsers();
-
-        return () => {
-            cancelled = true;
-
-            if (timeoutId) {
-                clearTimeout(timeoutId);
-            }
-        };
-    }, [personalUsernamesKey]);
-
 
     const activeMessages = activeConversation
         ? (
@@ -777,6 +781,81 @@ function MainLayout() {
             );
         });
     }, [users, usersLoading, labelAssignments]);
+
+    useEffect(() => {
+        if (usersLoading || users.length === 0) return;
+
+        const groupRooms = users.filter(
+            (user) =>
+                Number(user.type) === 1 &&
+                user.name?.trim()
+        );
+
+        const uniqueRooms = [
+            ...new Map(
+                groupRooms.map((room) => [
+                    room.name.trim(),
+                    room,
+                ])
+            ).values(),
+        ];
+
+        const roomsToLoad = uniqueRooms.filter((room) => {
+            const roomName = room.name.trim();
+
+            const alreadyLoaded = Array.isArray(
+                membersByRoom?.[roomName]
+            );
+
+            const alreadyRequested =
+                requestedRoomMembersRef.current.has(roomName);
+
+            return !alreadyLoaded && !alreadyRequested;
+        });
+
+        if (roomsToLoad.length === 0) return;
+
+        let cancelled = false;
+
+        const loadRoomMembers = async () => {
+            for (let i = 0; i < roomsToLoad.length; i += 5) {
+                if (cancelled) break;
+
+                const batch = roomsToLoad.slice(i, i + 5);
+
+                const requests = batch.map(async (room) => {
+                    const roomName = room.name.trim();
+
+                    requestedRoomMembersRef.current.add(roomName);
+
+                    try {
+                        await dispatch(
+                            fetchRoomMembers({ name: roomName })
+                        ).unwrap();
+
+                        console.log(
+                            `[GROUP MEMBERS] Loaded: ${roomName}`
+                        );
+                    } catch (error) {
+                        requestedRoomMembersRef.current.delete(roomName);
+
+                        console.error(
+                            `[GROUP MEMBERS] Failed: ${roomName}`,
+                            error
+                        );
+                    }
+                });
+
+                await Promise.allSettled(requests);
+            }
+        };
+
+        loadRoomMembers();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [users, usersLoading, membersByRoom, dispatch]);
 
     useEffect(() => {
         const unsubscribe = on("SEND_CHAT", (packet) => {
@@ -921,8 +1000,7 @@ function MainLayout() {
             <Sidebar theme={theme} onToggleTheme={toggleTheme} />
 
             <ConversationList
-                conversations={conversations}
-                onlineStatuses={onlineStatuses}
+                conversations={conversationsWithGroupPresence}
                 groupConversations={groupConversations}
                 activeId={activeId}
                 onSelect={handleSelectConversation}
@@ -940,8 +1018,7 @@ function MainLayout() {
 
 
             <ChatWindow
-                conversation={activeConversation}
-                onlineStatus={activeOnlineStatus}
+                conversation={activeConversationWithStatus}
                 messages={activeMessages}
                 currentUser={{
                     ...currentUser,
@@ -950,7 +1027,7 @@ function MainLayout() {
                 }}
                 onSendMessage={handleSendMessage}
                 onSimulateIncoming={handleSimulateIncoming}
-                conversations={conversations}
+                conversations={conversationsWithStatus}
                 onBack={handleBackToConversationList}
                 onUpdateConversationName={handleUpdateConversationName}
             />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { togglePinMessage, saveEditedMessage, deleteMessageForMe, } from "../chatSlice";
 import ChatInfoPanel from "./ChatInfoPanel";
+import UserProfilePanel from "../../user/components/UserProfilePanel";
 import AddMemberModal from "./AddMemberModal";
 import {
     ArrowLeft,
@@ -14,7 +15,6 @@ import {
     Image,
     Plus,
     Pin,
-    Pencil,
     PinOff,
     Check,
     Trash2,
@@ -118,13 +118,14 @@ function getFileType(fileName) {
 
 function ChatWindow({
     conversation,
-    onlineStatus,
     messages,
     currentUser,
     onSendMessage,
     onBack,
+    onUpdateConversationName,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+    const [selectedGroupMember, setSelectedGroupMember] = useState(null);
     const [message, setMessage] = useState("");
     const [activeMessageMenu, setActiveMessageMenu] = useState(null);
     const [replyTo, setReplyTo] = useState(null);
@@ -148,6 +149,7 @@ function ChatWindow({
     const selectedAttachmentsRef = useRef([]);
     const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
+
 
     const handleSaveRoomName = () => {
         if (!newGroupName.trim()) return;
@@ -177,6 +179,9 @@ function ChatWindow({
     const deletedMessageIds = useSelector(
         (state) =>
             state.chat.deletedMessagesByUser?.[conversation?.name] || []
+    );
+    const presenceByUser = useSelector(
+        (state) => state.presence.byUser
     );
     useEffect(() => {
         setSelectedAttachments([]);
@@ -213,10 +218,53 @@ function ChatWindow({
     }, [activeMessageMenu]);
 
     const [isInfoPanelOpen, setIsInfoPanelOpen] = useState(false);
-    const [groupMembers, setGroupMembers] = useState([
-        { name: 'Nguyễn Trọng Tín', avatar: '' },
-        { name: 'Vân Vân', avatar: '' }
-    ]);
+    const membersByRoom = useSelector(
+        (state) => state.chat.membersByRoom || {}
+    );
+
+    const rawRoomMembers =
+        Number(conversation?.type) === 1
+            ? membersByRoom[conversation.name] || []
+            : [];
+
+    const roomMembers = rawRoomMembers.map((member) => {
+        if (typeof member === "string") {
+            return { name: member, avatar: "" };
+        }
+        return {
+            ...member,
+            name: member.name || member.username || member.userName || "",
+            avatar: member.avatar || member.avatarUrl || "",
+        };
+    });
+
+    const handleOpenGroupMemberProfile = (senderId) => {
+        if (Number(conversation?.type) !== 1) return;
+
+        const sender = String(senderId || "").trim().toLowerCase();
+
+        const member = roomMembers.find((item) => {
+            const name = String(item.name || "").trim().toLowerCase();
+            const username = String(item.username || "").trim().toLowerCase();
+            const id = String(item.id ?? "").trim().toLowerCase();
+
+            return (
+                name === sender ||
+                username === sender ||
+                id === sender
+            );
+        });
+
+        if (member) {
+            setSelectedGroupMember(member);
+        } else {
+            console.warn(
+                "[GROUP PROFILE] Không tìm thấy thành viên:",
+                senderId,
+                roomMembers
+            );
+        }
+    };
 
     useLayoutEffect(() => {
         if (activeMessageMenu === null) return;
@@ -667,6 +715,7 @@ function ChatWindow({
                         </button>
 
                         <div className="chat-user-info">
+
                             <div className="chat-header-avatar">
                                 {Number(conversation.type) === 1 ? (
                                     <Users size={24} />
@@ -680,7 +729,7 @@ function ChatWindow({
                                 )}
 
                                 {Number(conversation.type) === 0 &&
-                                    onlineStatus === "online" && (
+                                    conversation.status === "online" && (
                                         <span className="online-indicator"></span>
                                     )}
                             </div>
@@ -690,40 +739,15 @@ function ChatWindow({
                                     <h3 title={conversation.customName || conversation.name} style={{ margin: 0 }}>
                                         {conversation.customName || conversation.name}
                                     </h3>
-
-
-                                    <button
-                                        type="button"
-                                        className="icon-button"
-                                        title="Đổi tên nhóm"
-                                        onClick={() => {
-                                            setNewGroupName(conversation.customName || conversation.name || '');
-                                            setIsRenameModalOpen(true);
-                                        }}
-                                        style={{
-                                            background: 'transparent',
-                                            border: 'none',
-                                            cursor: 'pointer',
-                                            padding: '4px',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            color: '#666',
-                                            borderRadius: '4px'
-                                        }}
-                                    >
-                                        ✏️
-                                    </button>
                                 </div>
 
                                 {Number(conversation.type) === 0 && (
                                     <p style={{ margin: 0 }}>
-                                        {onlineStatus === "online"
-                                            ? "Đang hoạt động"
-                                            : onlineStatus === "offline"
+                                        {conversation.status === "online"
+                                            ? "Active now"
+                                            : conversation.status === "offline"
                                                 ? "Offline"
-                                                : onlineStatus === "checking"
-                                                    ? "Đang kiểm tra..."
-                                                    : "Chưa xác định"}
+                                                : "Đang kiểm tra..."}
                                     </p>
                                 )}
                             </div>
@@ -932,9 +956,30 @@ function ChatWindow({
                                                 }`}
                                         >
                                             {!isMine && (
-                                                <div className="message-avatar message-avatar-fallback">
+                                                <button
+                                                    type="button"
+                                                    className="message-avatar message-avatar-fallback"
+                                                    onClick={() => handleOpenGroupMemberProfile(item.senderId)}
+                                                    title={
+                                                        Number(conversation.type) === 1
+                                                            ? `Xem hồ sơ ${item.senderId}`
+                                                            : ""
+                                                    }
+                                                    style={{
+                                                        border: "none",
+                                                        padding: 0,
+                                                        cursor: Number(conversation.type) === 1
+                                                            ? "pointer"
+                                                            : "default",
+                                                        background: "transparent",
+                                                    }}
+                                                >
                                                     {item.senderId?.charAt(0).toUpperCase() || "?"}
-                                                </div>
+
+                                                    {presenceByUser[item.senderId] === true && (
+                                                        <span className="online-indicator"></span>
+                                                    )}
+                                                </button>
                                             )}
 
                                             <div className="message-content">
@@ -1260,23 +1305,36 @@ function ChatWindow({
                 </div>
 
                 {/* Cột bên phải: Bảng thông tin nhóm (chỉ hiện khi bật `isInfoPanelOpen`) */}
-                {isInfoPanelOpen && (
+                {isInfoPanelOpen && Number(conversation.type) === 1 && (
                     <ChatInfoPanel
                         roomName={conversation.customName || conversation.name}
-                        members={groupMembers}
+                        members={roomMembers}
                         onAddMember={() => setIsAddMemberOpen(true)}
                         onRemoveMember={(memberName) => {
-                            setGroupMembers(prev => prev.filter(m => (m.name || m) !== memberName));
+                            console.log("Remove member:", memberName);
+                        }}
+                        onRenameRoom={(newName) => {
+                            const roomId = conversation.id || conversation._id;
+                            if (typeof onUpdateConversationName === "function") {
+                                onUpdateConversationName(roomId, newName);
+                            }
                         }}
                     />
                 )}
 
             </div>
 
+            {selectedGroupMember && (
+                <UserProfilePanel
+                    user={selectedGroupMember}
+                    onClose={() => setSelectedGroupMember(null)}
+                />
+            )}
+
             <AddMemberModal
                 isOpen={isAddMemberOpen}
                 onClose={() => setIsAddMemberOpen(false)}
-                existingMembers={groupMembers.map(m => m.name || m)}
+                existingMembers={roomMembers.map(m => m.name || m)}
                 onAddMembers={(newMemberIds) => {
                     const addedMembersFormatted = newMemberIds.map(id => ({ name: id, avatar: '' }));
                     setGroupMembers(prev => [...prev, ...addedMembersFormatted]);
