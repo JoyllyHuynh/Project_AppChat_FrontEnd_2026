@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Pin, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X } from 'lucide-react';
+import { Bell, BellOff ,Pin, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X } from 'lucide-react';
 import '../../../styles/chat-info-panel.css';
 
 export const ChatInfoPanel = ({
@@ -13,6 +13,8 @@ export const ChatInfoPanel = ({
   onAddMember,
   onRemoveMember,
   onRenameRoom,
+  isMuted = false,
+  onToggleMute,
 }) => {
   const isGroup = Number(conversationType) === 1;
   const displayName = roomName || (isGroup ? 'Nhóm chat' : 'Người dùng');
@@ -143,9 +145,16 @@ export const ChatInfoPanel = ({
         )}
 
         <div className="chat-info-actions">
-          <button className="chat-action-btn-item" title="Tắt thông báo">
-            <div className="chat-action-icon"><Bell size={18} /></div>
-            <span>Tắt thông báo</span>
+          <button
+            type="button"
+            className={`chat-action-btn-item ${isMuted ? 'active' : ''}`}
+            title={isMuted ? 'Bật thông báo' : 'Tắt thông báo'}
+            onClick={onToggleMute}
+          >
+            <div className="chat-action-icon">
+              {isMuted ? <BellOff size={18} /> : <Bell size={18} />}
+            </div>
+            <span>{isMuted ? 'Bật thông báo' : 'Tắt thông báo'}</span>
           </button>
           <button className="chat-action-btn-item" title="Ghim hội thoại">
             <div className="chat-action-icon"><Pin size={18} /></div>
@@ -195,8 +204,9 @@ export const ChatInfoPanel = ({
                             alt="avatar"
                             className="member-avatar"
                           />
-                          <span className={`member-status-dot ${isOnline ? 'online' : 'offline'}`} />
-                        </div>
+                          <span className={`member-status-text ${isOnline ? 'online' : 'offline'}`}>
+                            {isOnline ? 'Online' : 'Offline'}
+                          </span>                        </div>
 
                         <div className="member-text">
                           <span className="member-name">{memberName}</span>

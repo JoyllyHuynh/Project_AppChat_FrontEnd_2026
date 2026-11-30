@@ -306,3 +306,11 @@
 .member-status-text.offline {
   color: var(--color-text-secondary);
 }
+.chat-action-btn-item.active .chat-action-icon {
+    color: var(--color-primary, #0068ff);
+}
+
+.chat-action-btn-item.active span {
+    color: var(--color-primary, #0068ff);
+    font-weight: 500;
+}
