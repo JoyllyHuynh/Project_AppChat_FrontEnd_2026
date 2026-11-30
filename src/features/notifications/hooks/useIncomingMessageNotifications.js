@@ -6,6 +6,7 @@ import { playNotificationSound } from "../../../utils/sound";
 import useSettings from "../../settings/hooks/useSettings";
 import { addNotification } from "../notificationSlice";
 import { buildMessageNotification } from "../services/messageNotification";
+import { loadMutedConversations } from "../../chat/services/mutedConversationService";
 
 const showDesktopNotification = ({ title, body, tag }) => {
     try {
@@ -36,7 +37,7 @@ export default function useIncomingMessageNotifications() {
         return on("SEND_CHAT", (packet) => {
             const payload = packet.data;
             const messages = Array.isArray(payload) ? payload : [payload];
-
+            const mutedConversations = loadMutedConversations();
             messages.forEach((message) => {
                 const result = buildMessageNotification({
                     message,
@@ -46,6 +47,7 @@ export default function useIncomingMessageNotifications() {
                     tabHidden: document.hidden,
                     notificationPermission:
                         typeof Notification === "undefined" ? "denied" : Notification.permission,
+                    mutedConversations,
                 });
 
                 if (!result) return;

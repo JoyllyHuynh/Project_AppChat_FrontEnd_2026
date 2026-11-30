@@ -1,8 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Pin, UserPlus, Settings, ChevronDown, ChevronUp, Users, Pencil, Check, X } from 'lucide-react';
+import { Bell, BellOff ,Pin, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X } from 'lucide-react';
 import '../../../styles/chat-info-panel.css';
 
-export const ChatInfoPanel = ({ roomName, members = [], onAddMember, onRemoveMember, onRenameRoom }) => {
+export const ChatInfoPanel = ({
+  conversationType = 1,
+  roomName,
+  avatar = '',
+  status = '',
+  members = [],
+  presenceByUser = {},
+  currentUsername = '',
+  onAddMember,
+  onRemoveMember,
+  onRenameRoom,
+  isMuted = false,
+  onToggleMute,
+}) => {
+  const isGroup = Number(conversationType) === 1;
+  const displayName = roomName || (isGroup ? 'Nhóm chat' : 'Người dùng');
   const [isMembersOpen, setIsMembersOpen] = useState(true);
 
   const [isEditingName, setIsEditingName] = useState(false);
@@ -25,14 +40,62 @@ export const ChatInfoPanel = ({ roomName, members = [], onAddMember, onRemoveMem
     setIsEditingName(false);
   };
 
+  const getMemberStatus = (member) => {
+    const candidates = [
+      member?.username,
+      member?.name,
+      member?.userId,
+      typeof member === 'string' ? member : '',
+    ]
+      .map((v) => String(v || '').trim().toLowerCase())
+      .filter(Boolean);
+
+    if (candidates.length === 0) return 'offline';
+
+    if (
+      currentUsername &&
+      candidates.includes(String(currentUsername).trim().toLowerCase())
+    ) {
+      return 'online';
+    }
+
+    if (member?.status === 'online' || member?.online === true) return 'online';
+    if (member?.status === 'offline' || member?.online === false) return 'offline';
+
+    for (const [key, val] of Object.entries(presenceByUser || {})) {
+      const normalizedKey = String(key || '').trim().toLowerCase();
+      if (candidates.includes(normalizedKey)) {
+        const rawStatus = typeof val === 'string' ? val : val?.status;
+        if (rawStatus === 'online' || val?.online === true) return 'online';
+        if (rawStatus === 'offline' || val?.online === false) return 'offline';
+      }
+    }
+
+    return 'offline';
+  };
+
+  const sortedMembers = [...members].sort((a, b) => {
+    const aOnline = getMemberStatus(a) === 'online' ? 0 : 1;
+    const bOnline = getMemberStatus(b) === 'online' ? 0 : 1;
+    return aOnline - bOnline;
+  });
+
   return (
     <div className="chat-info-panel">
-      <div className="chat-info-header">Thông tin nhóm</div>
+      <div className="chat-info-header">{isGroup ? 'Thông tin nhóm' : 'Thông tin hội thoại'}</div>
 
       <div className="chat-info-main">
-        <div className="chat-info-avatar-group">
-          <Users size={32} color="#0068ff" />
-        </div>
+        {isGroup ? (
+          <div className="chat-info-avatar-group">
+            <Users size={32} color="#0068ff" />
+          </div>
+        ) : avatar ? (
+          <img src={avatar} alt={displayName} className="chat-info-avatar-img" />
+        ) : (
+          <div className="chat-info-avatar-group">
+            <UserRound size={32} color="#0068ff" />
+          </div>
+        )}
         {isEditingName ? (
           <div className="chat-info-rename-box">
             <input
@@ -40,7 +103,7 @@ export const ChatInfoPanel = ({ roomName, members = [], onAddMember, onRemoveMem
               className="chat-info-rename-input"
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
-              placeholder="Nhập tên nhóm mới..."
+              placeholder={isGroup ? 'Nhập tên nhóm mới...' : 'Nhập biệt danh mới...'}
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSaveName();
@@ -56,11 +119,11 @@ export const ChatInfoPanel = ({ roomName, members = [], onAddMember, onRemoveMem
           </div>
         ) : (
           <div className="chat-info-name-row">
-            <span className="chat-info-group-name">{roomName || 'Nhóm chat'}</span>
+            <span className="chat-info-group-name">{displayName}</span>
             <button
               type="button"
               className="chat-info-edit-name-btn"
-              title="Đổi tên nhóm"
+              title={isGroup ? 'Đổi tên nhóm' : 'Đổi biệt danh'}
               onClick={() => {
                 setDraftName(roomName || '');
                 setIsEditingName(true);
@@ -71,63 +134,102 @@ export const ChatInfoPanel = ({ roomName, members = [], onAddMember, onRemoveMem
           </div>
         )}
 
+        {!isGroup && (
+          <div className="chat-info-user-status">
+            {status === 'online'
+              ? 'Active now'
+              : status === 'offline'
+                ? 'Offline'
+                : 'Đang kiểm tra...'}
+          </div>
+        )}
+
         <div className="chat-info-actions">
-          <button className="chat-action-btn-item" title="Tắt thông báo">
-            <div className="chat-action-icon"><Bell size={18} /></div>
-            <span>Tắt thông báo</span>
+          <button
+            type="button"
+            className={`chat-action-btn-item ${isMuted ? 'active' : ''}`}
+            title={isMuted ? 'Bật thông báo' : 'Tắt thông báo'}
+            onClick={onToggleMute}
+          >
+            <div className="chat-action-icon">
+              {isMuted ? <BellOff size={18} /> : <Bell size={18} />}
+            </div>
+            <span>{isMuted ? 'Bật thông báo' : 'Tắt thông báo'}</span>
           </button>
           <button className="chat-action-btn-item" title="Ghim hội thoại">
             <div className="chat-action-icon"><Pin size={18} /></div>
             <span>Ghim</span>
           </button>
-          <button className="chat-action-btn-item" title="Thêm thành viên" onClick={onAddMember}>
-            <div className="chat-action-icon"><UserPlus size={18} /></div>
-            <span>Thêm thành viên</span>
-          </button>
-          <button className="chat-action-btn-item" title="Quản lý nhóm">
-            <div className="chat-action-icon"><Settings size={18} /></div>
-            <span>Quản lý</span>
-          </button>
+          {isGroup && (
+            <>
+              <button className="chat-action-btn-item" title="Thêm thành viên" onClick={onAddMember}>
+                <div className="chat-action-icon"><UserPlus size={18} /></div>
+                <span>Thêm thành viên</span>
+              </button>
+              <button className="chat-action-btn-item" title="Quản lý nhóm">
+                <div className="chat-action-icon"><Settings size={18} /></div>
+                <span>Quản lý</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-
-      <div className="chat-info-section">
-        <div
-          className="chat-section-header"
-          onClick={() => setIsMembersOpen(!isMembersOpen)}
-        >
-          <span>Thành viên nhóm ({members.length})</span>
-          {isMembersOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-        </div>
-
-        {isMembersOpen && (
-          <div className="member-list-container">
-            {members.length === 0 ? (
-              <p style={{ fontSize: '12px', color: '#6b7280', padding: '4px 0' }}>Chưa có thành viên nào.</p>
-            ) : (
-              members.map((member, index) => (
-                <div key={index} className="member-item">
-                  <div className="member-info">
-                    <img
-                      src={member.avatar || `https://i.pravatar.cc/150?u=${encodeURIComponent(member.name || member)}`}
-                      alt="avatar"
-                      className="member-avatar"
-                    />
-                    <span className="member-name">{member.name || member}</span>
-                  </div>
-                  <button
-                    className="remove-member-btn"
-                    onClick={() => onRemoveMember && onRemoveMember(member.name || member)}
-                  >
-                    Xóa
-                  </button>
-                </div>
-              ))
-            )}
+      {isGroup && (
+        <div className="chat-info-section">
+          <div
+            className="chat-section-header"
+            onClick={() => setIsMembersOpen(!isMembersOpen)}
+          >
+            <span>Thành viên nhóm ({members.length})</span>
+            {isMembersOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </div>
-        )}
-      </div>
+
+          {isMembersOpen && (
+            <div className="member-list-container">
+              {members.length === 0 ? (
+                <p style={{ fontSize: '12px', color: '#6b7280', padding: '4px 0' }}>Chưa có thành viên nào.</p>
+              ) : (
+                members.map((member, index) => {
+                  const memberName = member.name || member;
+                  const memberStatus = getMemberStatus(member);
+                  const isOnline = memberStatus === 'online';
+
+                  return (
+                    <div key={index} className="member-item">
+                      <div className="member-info">
+                        <div className="member-avatar-wrap">
+                          <img
+                            src={member.avatar || `https://i.pravatar.cc/150?u=${encodeURIComponent(memberName)}`}
+                            alt="avatar"
+                            className="member-avatar"
+                          />
+                          <span className={`member-status-text ${isOnline ? 'online' : 'offline'}`}>
+                            {isOnline ? 'Online' : 'Offline'}
+                          </span>                        </div>
+
+                        <div className="member-text">
+                          <span className="member-name">{memberName}</span>
+                          <span className={`member-status-text ${isOnline ? 'online' : 'offline'}`}>
+                            {isOnline ? 'Online' : memberStatus === 'offline' ? 'Offline' : 'Đang kiểm tra...'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        className="remove-member-btn"
+                        onClick={() => onRemoveMember && onRemoveMember(memberName)}
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
