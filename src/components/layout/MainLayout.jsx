@@ -1001,6 +1001,8 @@ function MainLayout() {
 
             <ConversationList
                 conversations={conversationsWithGroupPresence}
+                conversations={conversationsWithStatus}
+                onlineStatuses={onlineStatuses}
                 groupConversations={groupConversations}
                 activeId={activeId}
                 onSelect={handleSelectConversation}
@@ -1019,6 +1021,7 @@ function MainLayout() {
 
             <ChatWindow
                 conversation={activeConversationWithStatus}
+                onlineStatus={activeOnlineStatus}
                 messages={activeMessages}
                 currentUser={{
                     ...currentUser,
