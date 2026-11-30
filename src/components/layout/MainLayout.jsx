@@ -640,7 +640,7 @@ function MainLayout() {
 
     const { conversationsWithStatus, activeConversationWithStatus } =
         useConversationPresence(conversations, activeConversation);
-    
+
     const presenceByUser = useSelector(
         (state) => state.presence.byUser
     );
@@ -665,6 +665,13 @@ function MainLayout() {
             };
         });
     }, [conversationsWithStatus, membersByRoom, presenceByUser]);
+
+    const activeConversationWithPresence = activeConversationWithStatus
+        ? {
+            ...conversationsWithGroupPresence.find((item) => item.id === activeId),
+            ...activeConversationWithStatus,
+        }
+        : activeConversationWithStatus;
 
     const personalConversations = conversations.filter(
         (conversation) => Number(conversation.type) === 0
@@ -1001,8 +1008,6 @@ function MainLayout() {
 
             <ConversationList
                 conversations={conversationsWithGroupPresence}
-                conversations={conversationsWithStatus}
-                onlineStatuses={onlineStatuses}
                 groupConversations={groupConversations}
                 activeId={activeId}
                 onSelect={handleSelectConversation}
@@ -1020,8 +1025,7 @@ function MainLayout() {
 
 
             <ChatWindow
-                conversation={activeConversationWithStatus}
-                onlineStatus={activeOnlineStatus}
+                conversation={activeConversationWithPresence}
                 messages={activeMessages}
                 currentUser={{
                     ...currentUser,
