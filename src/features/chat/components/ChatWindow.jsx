@@ -750,6 +750,12 @@ function ChatWindow({
                                                 : "Đang kiểm tra..."}
                                     </p>
                                 )}
+
+                                {Number(conversation.type) === 1 && conversation.membersLoaded && (
+                                    <p style={{ margin: 0 }}>
+                                        {conversation.memberCount} members · {conversation.onlineCount} online
+                                    </p>
+                                )}
                             </div>
 
                             {isRenameModalOpen && (
