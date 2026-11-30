@@ -34,6 +34,20 @@
   border-bottom: 6px solid var(--bg-panel);
   background-color: var(--color-chat);
 }
+.chat-info-avatar-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 10px;
+}
+
+.chat-info-user-status {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin-top: -10px;
+  margin-bottom: 14px;
+}
 
 .chat-info-avatar-group {
   width: 56px;

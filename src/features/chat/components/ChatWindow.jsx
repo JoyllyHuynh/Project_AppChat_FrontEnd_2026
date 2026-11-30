@@ -1311,16 +1311,19 @@ function ChatWindow({
                 </div>
 
                 {/* Cột bên phải: Bảng thông tin nhóm (chỉ hiện khi bật `isInfoPanelOpen`) */}
-                {isInfoPanelOpen && Number(conversation.type) === 1 && (
+                {isInfoPanelOpen && (Number(conversation.type) === 1 || Number(conversation.type) === 0) && (
                     <ChatInfoPanel
+                        conversationType={Number(conversation.type)}
                         roomName={conversation.customName || conversation.name}
+                        avatar={conversation.avatar}
+                        status={conversation.status}
                         members={roomMembers}
                         onAddMember={() => setIsAddMemberOpen(true)}
                         onRemoveMember={(memberName) => {
                             console.log("Remove member:", memberName);
                         }}
                         onRenameRoom={(newName) => {
-                            const roomId = conversation.id || conversation._id;
+                            const roomId = conversation.id || conversation._id || conversation.name;
                             if (typeof onUpdateConversationName === "function") {
                                 onUpdateConversationName(roomId, newName);
                             }
