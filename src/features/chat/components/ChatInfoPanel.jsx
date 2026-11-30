@@ -8,6 +8,8 @@ export const ChatInfoPanel = ({
   avatar = '',
   status = '',
   members = [],
+  presenceByUser = {},
+  currentUsername = '',
   onAddMember,
   onRemoveMember,
   onRenameRoom,
@@ -35,6 +37,46 @@ export const ChatInfoPanel = ({
     setDraftName(roomName || '');
     setIsEditingName(false);
   };
+
+  const getMemberStatus = (member) => {
+    const candidates = [
+      member?.username,
+      member?.name,
+      member?.userId,
+      typeof member === 'string' ? member : '',
+    ]
+      .map((v) => String(v || '').trim().toLowerCase())
+      .filter(Boolean);
+
+    if (candidates.length === 0) return 'offline';
+
+    if (
+      currentUsername &&
+      candidates.includes(String(currentUsername).trim().toLowerCase())
+    ) {
+      return 'online';
+    }
+
+    if (member?.status === 'online' || member?.online === true) return 'online';
+    if (member?.status === 'offline' || member?.online === false) return 'offline';
+
+    for (const [key, val] of Object.entries(presenceByUser || {})) {
+      const normalizedKey = String(key || '').trim().toLowerCase();
+      if (candidates.includes(normalizedKey)) {
+        const rawStatus = typeof val === 'string' ? val : val?.status;
+        if (rawStatus === 'online' || val?.online === true) return 'online';
+        if (rawStatus === 'offline' || val?.online === false) return 'offline';
+      }
+    }
+
+    return 'offline';
+  };
+
+  const sortedMembers = [...members].sort((a, b) => {
+    const aOnline = getMemberStatus(a) === 'online' ? 0 : 1;
+    const bOnline = getMemberStatus(b) === 'online' ? 0 : 1;
+    return aOnline - bOnline;
+  });
 
   return (
     <div className="chat-info-panel">
@@ -139,24 +181,40 @@ export const ChatInfoPanel = ({
               {members.length === 0 ? (
                 <p style={{ fontSize: '12px', color: '#6b7280', padding: '4px 0' }}>Chưa có thành viên nào.</p>
               ) : (
-                members.map((member, index) => (
-                  <div key={index} className="member-item">
-                    <div className="member-info">
-                      <img
-                        src={member.avatar || `https://i.pravatar.cc/150?u=${encodeURIComponent(member.name || member)}`}
-                        alt="avatar"
-                        className="member-avatar"
-                      />
-                      <span className="member-name">{member.name || member}</span>
+                members.map((member, index) => {
+                  const memberName = member.name || member;
+                  const memberStatus = getMemberStatus(member);
+                  const isOnline = memberStatus === 'online';
+
+                  return (
+                    <div key={index} className="member-item">
+                      <div className="member-info">
+                        <div className="member-avatar-wrap">
+                          <img
+                            src={member.avatar || `https://i.pravatar.cc/150?u=${encodeURIComponent(memberName)}`}
+                            alt="avatar"
+                            className="member-avatar"
+                          />
+                          <span className={`member-status-dot ${isOnline ? 'online' : 'offline'}`} />
+                        </div>
+
+                        <div className="member-text">
+                          <span className="member-name">{memberName}</span>
+                          <span className={`member-status-text ${isOnline ? 'online' : 'offline'}`}>
+                            {isOnline ? 'Online' : memberStatus === 'offline' ? 'Offline' : 'Đang kiểm tra...'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        className="remove-member-btn"
+                        onClick={() => onRemoveMember && onRemoveMember(memberName)}
+                      >
+                        Xóa
+                      </button>
                     </div>
-                    <button
-                      className="remove-member-btn"
-                      onClick={() => onRemoveMember && onRemoveMember(member.name || member)}
-                    >
-                      Xóa
-                    </button>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           )}

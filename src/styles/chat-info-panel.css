@@ -261,3 +261,48 @@
   background-color: var(--bg-panel);
   color: var(--color-text-secondary);
 }
+.member-avatar-wrap {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+
+.member-status-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--color-chat);
+}
+
+.member-status-dot.online {
+  background-color: #22c55e;
+}
+
+.member-status-dot.offline {
+  background-color: #6b7280;
+}
+
+.member-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.member-status-text {
+  font-size: 11px;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.member-status-text.online {
+  color: #22c55e;
+  font-weight: 500;
+}
+
+.member-status-text.offline {
+  color: var(--color-text-secondary);
+}

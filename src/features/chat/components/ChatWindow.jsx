@@ -1318,6 +1318,8 @@ function ChatWindow({
                         avatar={conversation.avatar}
                         status={conversation.status}
                         members={roomMembers}
+                        presenceByUser={presenceByUser}
+                        currentUsername={currentUser?.username || currentUser?.id}
                         onAddMember={() => setIsAddMemberOpen(true)}
                         onRemoveMember={(memberName) => {
                             console.log("Remove member:", memberName);
