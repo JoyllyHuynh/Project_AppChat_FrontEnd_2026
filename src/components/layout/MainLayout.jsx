@@ -7,12 +7,18 @@ import { currentUser, conversations as initialConversations, initialMessages, } 
 import { getConversationLabelData, saveConversationLabelData, generateLabelId, } from "../../features/chat/services/conversationLabelService";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
-import { fetchChatMessages, fetchRoomChatMessages,fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
+import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
 import { joinRoom } from "../../features/chat/services/chatSocketService";
 import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
 import { useLocation, useNavigate } from "react-router-dom";
+import {
+    loadMutedConversations,
+    saveMutedConversations,
+    getConversationMuteKey,
+    isConversationMuted,
+} from "../../features/chat/services/mutedConversationService";
 
 const parseMessageDate = (value) => {
     if (value == null) return null;
@@ -41,6 +47,7 @@ const parseMessageDate = (value) => {
     return null;
 };
 
+
 function MainLayout() {
 
     const dispatch = useDispatch();
@@ -68,7 +75,22 @@ function MainLayout() {
             return initialConversations;
         }
     });
+    const [mutedConversations, setMutedConversations] = useState(() => loadMutedConversations());
 
+    useEffect(() => {
+        saveMutedConversations(mutedConversations);
+    }, [mutedConversations]);
+
+    const handleToggleMuteConversation = (convOrName, type) => {
+        const key = getConversationMuteKey(convOrName, type);
+        if (!key) return;
+
+        setMutedConversations((prev) =>
+            prev.includes(key)
+                ? prev.filter((item) => item !== key)
+                : [...prev, key]
+        );
+    };
     const [activeId, setActiveId] = useState(null);
 
     const activeIdRef = useRef(activeId);
@@ -1037,6 +1059,8 @@ function MainLayout() {
                 conversations={conversationsWithStatus}
                 onBack={handleBackToConversationList}
                 onUpdateConversationName={handleUpdateConversationName}
+                mutedConversations={mutedConversations}
+                onToggleMuteConversation={handleToggleMuteConversation}
             />
 
         </div>

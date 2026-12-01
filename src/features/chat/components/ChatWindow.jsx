@@ -4,6 +4,7 @@ import { togglePinMessage, saveEditedMessage, deleteMessageForMe, } from "../cha
 import ChatInfoPanel from "./ChatInfoPanel";
 import UserProfilePanel from "../../user/components/UserProfilePanel";
 import AddMemberModal from "./AddMemberModal";
+import { isConversationMuted } from "../services/mutedConversationService";
 import {
     ArrowLeft,
     Phone,
@@ -123,6 +124,8 @@ function ChatWindow({
     onSendMessage,
     onBack,
     onUpdateConversationName,
+    mutedConversations = [],
+    onToggleMuteConversation,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
@@ -1311,16 +1314,23 @@ function ChatWindow({
                 </div>
 
                 {/* Cột bên phải: Bảng thông tin nhóm (chỉ hiện khi bật `isInfoPanelOpen`) */}
-                {isInfoPanelOpen && Number(conversation.type) === 1 && (
+                {isInfoPanelOpen && (Number(conversation.type) === 1 || Number(conversation.type) === 0) && (
                     <ChatInfoPanel
+                        conversationType={Number(conversation.type)}
                         roomName={conversation.customName || conversation.name}
+                        avatar={conversation.avatar}
+                        status={conversation.status}
                         members={roomMembers}
+                        presenceByUser={presenceByUser}
+                        currentUsername={currentUser?.username || currentUser?.id}
+                        isMuted={isConversationMuted(conversation, conversation?.type, mutedConversations)}
+                        onToggleMute={() => onToggleMuteConversation?.(conversation, conversation?.type)}
                         onAddMember={() => setIsAddMemberOpen(true)}
                         onRemoveMember={(memberName) => {
                             console.log("Remove member:", memberName);
                         }}
                         onRenameRoom={(newName) => {
-                            const roomId = conversation.id || conversation._id;
+                            const roomId = conversation.id || conversation._id || conversation.name;
                             if (typeof onUpdateConversationName === "function") {
                                 onUpdateConversationName(roomId, newName);
                             }
