@@ -721,7 +721,21 @@ function ChatWindow({
 
                             <div className="chat-header-avatar">
                                 {Number(conversation.type) === 1 ? (
-                                    <Users size={24} />
+                                    <div
+                                        style={{
+                                            width: 44,
+                                            height: 44,
+                                            borderRadius: "50%",
+                                            background: "#e8f0fe",
+                                            color: "#2563eb",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            flexShrink: 0,
+                                        }}
+                                    >
+                                        <Users size={23} />
+                                    </div>
                                 ) : conversation.avatar ? (
                                     <img
                                         src={conversation.avatar}

@@ -767,9 +767,7 @@ function MainLayout() {
                         String(conversation.id) === String(user.id)
                 );
 
-                const date = user.actionTime
-                    ? new Date(user.actionTime.replace(" ", "T"))
-                    : null;
+                const date = parseMessageDate(user.actionTime);
 
                 const timestamp =
                     date && !Number.isNaN(date.getTime())
