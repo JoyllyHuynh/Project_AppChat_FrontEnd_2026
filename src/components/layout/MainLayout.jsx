@@ -3,14 +3,14 @@ import Sidebar from "./Sidebar";
 import ConversationList from "../../features/chat/components/ConversationList";
 import ChatWindow from "../../features/chat/components/ChatWindow";
 import { getReplyDelay, createIncomingMessage, generateAutoReply, generateIncomingContent } from "../../features/chat/services/chatMockService";
-import { currentUser, conversations as initialConversations, initialMessages, } from "../../services/mock/chatData";
+import { currentUser, initialMessages, } from "../../services/mock/chatData";
 import { getConversationLabelData, saveConversationLabelData, generateLabelId, } from "../../features/chat/services/conversationLabelService";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
 import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
-import { joinRoom } from "../../features/chat/services/chatSocketService";
+import { joinRoom, getPeopleChatMessages, getRoomChatMessages, } from "../../features/chat/services/chatSocketService";
 import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -56,23 +56,31 @@ function MainLayout() {
 
     const username = authUser?.username?.trim().toLowerCase() || "guest";
 
+    const conversationStorageKey = `webchat_conversations_${username}`;
+
     const { theme, toggleTheme } = useTheme();
 
     const location = useLocation();
     const navigate = useNavigate();
-
+    
     const [conversations, setConversations] = useState(() => {
         try {
             const savedConversations = localStorage.getItem(
-                "webchat_conversations"
+                conversationStorageKey
             );
 
-            return savedConversations
-                ? JSON.parse(savedConversations)
-                : initialConversations;
+            if (!savedConversations) {
+                return [];
+            }
+
+            const parsedConversations = JSON.parse(savedConversations);
+
+            return Array.isArray(parsedConversations)
+                ? parsedConversations
+                : [];
         } catch (error) {
             console.error("Cannot load conversations:", error);
-            return initialConversations;
+            return [];
         }
     });
     const [mutedConversations, setMutedConversations] = useState(() => loadMutedConversations());
@@ -124,15 +132,17 @@ function MainLayout() {
     }, [labelData, username]);
 
     useEffect(() => {
+        if (username === "guest") return;
+
         try {
             localStorage.setItem(
-                "webchat_conversations",
+                conversationStorageKey,
                 JSON.stringify(conversations)
             );
         } catch (error) {
             console.error("Cannot save conversations:", error);
         }
-    }, [conversations]);
+    }, [conversations, conversationStorageKey, username]);
 
     const handleSelectConversation = (id) => {
         activeIdRef.current = id;
@@ -406,7 +416,8 @@ function MainLayout() {
             setConversations((prev) =>
                 prev
                     .map((conversation) =>
-                        conversation.name === conversationName
+                        String(conversation.name || "").trim().toLowerCase() ===
+                        String(conversationName || "").trim().toLowerCase()
                             ? {
                                 ...conversation,
                                 lastMessage: `You: ${result.mes}`,
@@ -414,7 +425,7 @@ function MainLayout() {
                                     hour: "2-digit",
                                     minute: "2-digit",
                                 }) || "",
-                                timestamp: sentAt?.getTime() || 0,
+                                timestamp: sentAt?.getTime() || Date.now(),
                             }
                             : conversation
                     )
@@ -746,9 +757,18 @@ function MainLayout() {
             })
         : [];
 
-
     useEffect(() => {
-        dispatch(fetchUsers());
+        console.log("[INIT] Fetch users triggered");
+        console.log("[INIT] Auth user:", authUser);
+
+        dispatch(fetchUsers())
+            .unwrap()
+            .then((result) => {
+                console.log("[INIT] Fetch users success:", result);
+            })
+            .catch((error) => {
+                console.error("[INIT] Fetch users failed:", error);
+            });
     }, [dispatch]);
 
     useEffect(() => {
@@ -758,56 +778,183 @@ function MainLayout() {
     }, [users, usersLoading, error]);
 
     useEffect(() => {
-        if (usersLoading || users.length === 0) return;
+        if (usersLoading || users.length === 0 || !authUser?.username) {
+            return;
+        }
 
-        setConversations((prevConversations) => {
-            const apiConversations = users.map((user) => {
-                const existingConversation = prevConversations.find(
-                    (conversation) =>
-                        String(conversation.id) === String(user.id)
-                );
+        let cancelled = false;
 
-                const date = parseMessageDate(user.actionTime);
+        const normalizeName = (value) =>
+            String(value || "").trim().toLowerCase();
 
-                const timestamp =
-                    date && !Number.isNaN(date.getTime())
-                        ? date.getTime()
+        const loadValidConversations = async () => {
+            const currentUsername = normalizeName(authUser.username);
+
+            const results = [];
+
+            for (const user of users) {
+                if (cancelled) return;
+
+                const name = String(user.name || "").trim();
+                const type = Number(user.type);
+
+                if (!name || (type !== 0 && type !== 1)) {
+                    continue;
+                }
+
+                if (
+                    type === 0 &&
+                    normalizeName(name) === currentUsername
+                ) {
+                    continue;
+                }
+
+                try {
+                    let messages = [];
+                    let isMember = false;
+
+                    if (type === 0) {
+                        messages = await getPeopleChatMessages(name, 1);
+
+                        if (!Array.isArray(messages) || messages.length === 0) {
+                            continue;
+                        }
+                    } else {
+                        const roomData = await getRoomChatMessages(name, 1);
+
+                        messages = roomData.messages || [];
+
+                        isMember = (roomData.members || []).some((member) => (
+                            normalizeName(member.name) === currentUsername ||
+                            normalizeName(member.id) === currentUsername
+                        ));
+
+                        if (!isMember) {
+                            continue;
+                        }
+                    }
+
+                    const lastMessage = messages[messages.length - 1] || null;
+
+                    const messageDate = lastMessage
+                        ? parseMessageDate(
+                            lastMessage.createAt || lastMessage.createTime
+                        )
+                        : null;
+
+                    const timestamp = messageDate
+                        ? messageDate.getTime()
                         : 0;
 
-                return {
-                    ...existingConversation,
+                    const messageContent =
+                        lastMessage?.mes || lastMessage?.content || "";
 
-                    id: user.id,
-                    name: user.name,
-                    customName: existingConversation?.customName || null,
-                    type: user.type,
-                    actionTime: user.actionTime,
+                    const senderName =
+                        lastMessage?.name || lastMessage?.own || "";
 
-                    avatar:
-                        existingConversation?.avatar ||
-                        `https://i.pravatar.cc/150?u=${encodeURIComponent(user.id)}`,
+                    let lastMessageText = messageContent;
 
-                    status: null,
+                    if (lastMessage) {
+                        if (type === 1) {
+                            lastMessageText =
+                                normalizeName(senderName) === currentUsername
+                                    ? `You: ${messageContent}`
+                                    : `${senderName || "Someone"}: ${messageContent}`;
+                        } else {
+                            lastMessageText =
+                                normalizeName(senderName) === currentUsername
+                                    ? `You: ${messageContent}`
+                                    : messageContent;
+                        }
+                    }
 
-                    time: timestamp
-                        ? new Date(timestamp).toLocaleTimeString("vi-VN", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                        })
-                        : "",
+                    results.push({
+                        id: user.id ?? name,
+                        name,
+                        type,
+                        avatar:
+                            user.avatar ||
+                            `https://i.pravatar.cc/150?u=${encodeURIComponent(
+                                user.id ?? name
+                            )}`,
+                        status: null,
+                        time: messageDate
+                            ? messageDate.toLocaleTimeString("en-US", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                            })
+                            : "",
+                        lastMessage: lastMessageText,
+                        timestamp,
+                        unread: 0,
+                        labelId: labelAssignments[name] || null,
+                    });
 
-                    lastMessage: existingConversation?.lastMessage || "",
-                    timestamp,
-                    unread: existingConversation?.unread || 0,
-                    labelId: labelAssignments[user.name] || null,
-                };
+                } catch (error) {
+                    console.warn(
+                        `[CONVERSATION FILTER] Cannot verify ${name}:`,
+                        error
+                    );
+                }
+            }
+
+            if (cancelled) return;
+
+                        
+            const validConversations = results;
+
+            setConversations((prevConversations) => {
+                const mergedConversations = validConversations.map((item) => {
+                    const existing = prevConversations.find(
+                        (conversation) =>
+                            Number(conversation.type) === item.type &&
+                            normalizeName(conversation.name) ===
+                                normalizeName(item.name)
+                    );
+
+                    const hasNewerMessage =
+                        existing &&
+                        Number(existing.timestamp || 0) >
+                            Number(item.timestamp || 0);
+
+                    return {
+                        ...item,
+
+                        ...(hasNewerMessage
+                            ? {
+                                lastMessage: existing.lastMessage,
+                                time: existing.time,
+                                timestamp: existing.timestamp,
+                            }
+                            : {}),
+
+                        customName: existing?.customName || null,
+                        unread: existing?.unread || 0,
+                        labelId:
+                            existing?.labelId ??
+                            labelAssignments[item.name] ??
+                            null,
+                    };
+                });
+
+                return mergedConversations.sort(
+                    (a, b) => b.timestamp - a.timestamp
+                );
             });
 
-            return apiConversations.sort(
-                (a, b) => b.timestamp - a.timestamp
+
+            console.log(
+                "[CONVERSATION FILTER] Valid conversations:",
+                validConversations
             );
-        });
-    }, [users, usersLoading, labelAssignments]);
+        };
+
+        loadValidConversations();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [users, usersLoading, authUser?.username, labelAssignments]);
 
     useEffect(() => {
         if (usersLoading || users.length === 0) return;
@@ -912,7 +1059,12 @@ function MainLayout() {
             incomingMessages.forEach((message) => {
                 if (!message?.mes) return;
 
-                const currentUsername = authUser?.username?.trim();
+                const normalizeName = (value) =>
+                    String(value || "").trim().toLowerCase();
+
+                const currentUsername = normalizeName(authUser?.username);
+                const senderName = normalizeName(message.name);
+                const isMine = senderName === currentUsername;
 
                 const date =
                     parseMessageDate(message.createAt) ||
@@ -949,11 +1101,12 @@ function MainLayout() {
                     setConversations((prev) =>
                         prev
                             .map((conversation) =>
-                                conversation.name === roomName
+                                String(conversation.name || "").trim().toLowerCase() ===
+                                String(roomName || "").trim().toLowerCase()
                                     ? {
                                         ...conversation,
                                         lastMessage:
-                                            message.name === currentUsername
+                                            isMine
                                                 ? `You: ${message.mes}`
                                                 : `${message.name || "Someone"}: ${message.mes}`,
                                         time: date.toLocaleTimeString("vi-VN", {
@@ -962,7 +1115,7 @@ function MainLayout() {
                                         }),
                                         timestamp: date.getTime(),
                                         unread:
-                                            message.name === currentUsername
+                                            isMine
                                                 ? conversation.unread
                                                 : activeIdRef.current === conversation.id
                                                     ? 0
@@ -976,10 +1129,9 @@ function MainLayout() {
                     return;
                 }
 
-                const conversationName =
-                    message.name === currentUsername
-                        ? message.to
-                        : message.name;
+                const conversationName = isMine
+                    ? message.to
+                    : message.name;
 
                 if (!conversationName) return;
 
@@ -993,20 +1145,20 @@ function MainLayout() {
                 setConversations((prev) =>
                     prev
                         .map((conversation) =>
-                            conversation.name === conversationName
+                            normalizeName(conversation.name) ===
+                            normalizeName(conversationName)
                                 ? {
                                     ...conversation,
-                                    lastMessage:
-                                        message.name === currentUsername
-                                            ? `You: ${message.mes}`
-                                            : message.mes,
+                                    lastMessage: isMine
+                                        ? `You: ${message.mes}`
+                                        : message.mes,
                                     time: date.toLocaleTimeString("vi-VN", {
                                         hour: "2-digit",
                                         minute: "2-digit",
                                     }),
                                     timestamp: date.getTime(),
                                     unread:
-                                        message.name === currentUsername
+                                        isMine
                                             ? conversation.unread
                                             : activeIdRef.current === conversation.id
                                                 ? 0
