@@ -147,11 +147,16 @@ function MainLayout() {
     const handleSelectConversation = (id) => {
         activeIdRef.current = id;
         setActiveId(id);
+        const readAt = Date.now();
 
         setConversations((prev) =>
             prev.map((item) =>
-                item.id === id
-                    ? { ...item, unread: 0 }
+                String(item.id) === String(id)
+                    ? {
+                        ...item,
+                        unread: 0,
+                        lastReadAt: readAt,
+                    }
                     : item
             )
         );
@@ -789,52 +794,59 @@ function MainLayout() {
 
         const loadValidConversations = async () => {
             const currentUsername = normalizeName(authUser.username);
+            const results = await Promise.all(
+                users.map(async (user) => {
+                    const name = String(user.name || "").trim();
+                    const type = Number(user.type);
 
-            const results = [];
-
-            for (const user of users) {
-                if (cancelled) return;
-
-                const name = String(user.name || "").trim();
-                const type = Number(user.type);
-
-                if (!name || (type !== 0 && type !== 1)) {
-                    continue;
-                }
-
-                if (
-                    type === 0 &&
-                    normalizeName(name) === currentUsername
-                ) {
-                    continue;
-                }
-
-                try {
-                    let messages = [];
-                    let isMember = false;
-
-                    if (type === 0) {
-                        messages = await getPeopleChatMessages(name, 1);
-
-                        if (!Array.isArray(messages) || messages.length === 0) {
-                            continue;
-                        }
-                    } else {
-                        const roomData = await getRoomChatMessages(name, 1);
-
-                        messages = roomData.messages || [];
-
-                        isMember = (roomData.members || []).some((member) => (
-                            normalizeName(member.name) === currentUsername ||
-                            normalizeName(member.id) === currentUsername
-                        ));
-
-                        if (!isMember) {
-                            continue;
-                        }
+                    if (!name || (type !== 0 && type !== 1)) {
+                        return null;
                     }
 
-                    const lastMessage = messages[messages.length - 1] || null;
+                    if (
+                        type === 0 &&
+                        normalizeName(name) === currentUsername
+                    ) {
+                        return null;
+                    }
+
+                    let messages = [];
+
+                    try {
+                        if (type === 0) {
+                            const history = await getPeopleChatMessages(name, 1);
+                            messages = Array.isArray(history) ? history : [];
+                        } else {
+                            const roomData = await getRoomChatMessages(name, 1);
+                            messages = Array.isArray(roomData.messages)
+                                ? roomData.messages
+                                : [];
+                        }
+                    } catch (error) {
+                        console.warn(
+                            `[CONVERSATION HISTORY] Cannot load ${name}:`,
+                            error
+                        );
+                    }
+                    const lastMessage = messages.reduce((latest, message) => {
+                        const currentDate = parseMessageDate(
+                            message.createAt || message.createTime
+                        );
+
+                        const latestDate = latest
+                            ? parseMessageDate(
+                                latest.createAt || latest.createTime
+                            )
+                            : null;
+
+                        if (!currentDate) return latest;
+
+                        if (!latestDate || currentDate > latestDate) {
+                            return message;
+                        }
+
+                        return latest;
+                    }, null);
 
                     const messageDate = lastMessage
                         ? parseMessageDate(
@@ -842,9 +854,11 @@ function MainLayout() {
                         )
                         : null;
 
-                    const timestamp = messageDate
-                        ? messageDate.getTime()
-                        : 0;
+                    const actionDate = parseMessageDate(user.actionTime);
+
+                    const timestamp = (
+                        messageDate || actionDate
+                    )?.getTime() || 0;
 
                     const messageContent =
                         lastMessage?.mes || lastMessage?.content || "";
@@ -868,7 +882,7 @@ function MainLayout() {
                         }
                     }
 
-                    results.push({
+                    return {
                         id: user.id ?? name,
                         name,
                         type,
@@ -883,25 +897,24 @@ function MainLayout() {
                                 hour: "2-digit",
                                 minute: "2-digit",
                             })
-                            : "",
+                            : actionDate
+                                ? actionDate.toLocaleTimeString("en-US", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                })
+                                : "",
                         lastMessage: lastMessageText,
                         timestamp,
                         unread: 0,
+                        messages,
                         labelId: labelAssignments[name] || null,
-                    });
-
-                } catch (error) {
-                    console.warn(
-                        `[CONVERSATION FILTER] Cannot verify ${name}:`,
-                        error
-                    );
-                }
-            }
+                    };
+                })
+            );
 
             if (cancelled) return;
 
-                        
-            const validConversations = results;
+            const validConversations = results.filter(Boolean);
 
             setConversations((prevConversations) => {
                 const mergedConversations = validConversations.map((item) => {
@@ -912,13 +925,41 @@ function MainLayout() {
                                 normalizeName(item.name)
                     );
 
+                    const {
+                        messages: historyMessages = [],
+                        ...conversationData
+                    } = item;
+
+                    const lastReadAt = Number(
+                        existing?.lastReadAt ??
+                        existing?.timestamp ??
+                        Date.now()
+                    );
+
+                    const unreadFromHistory = historyMessages.filter((message) => {
+                        const senderName = normalizeName(
+                            message.name || message.own
+                        );
+
+                        const messageDate = parseMessageDate(
+                            message.createAt || message.createTime
+                        );
+
+                        return (
+                            senderName !== "" &&
+                            senderName !== currentUsername &&
+                            messageDate &&
+                            messageDate.getTime() > lastReadAt
+                        );
+                    }).length;
+
                     const hasNewerMessage =
                         existing &&
                         Number(existing.timestamp || 0) >
                             Number(item.timestamp || 0);
 
                     return {
-                        ...item,
+                        ...conversationData,
 
                         ...(hasNewerMessage
                             ? {
@@ -929,7 +970,14 @@ function MainLayout() {
                             : {}),
 
                         customName: existing?.customName || null,
-                        unread: existing?.unread || 0,
+
+                        unread: Math.max(
+                            Number(existing?.unread || 0),
+                            unreadFromHistory
+                        ),
+
+                        lastReadAt,
+
                         labelId:
                             existing?.labelId ??
                             labelAssignments[item.name] ??
@@ -941,7 +989,6 @@ function MainLayout() {
                     (a, b) => b.timestamp - a.timestamp
                 );
             });
-
 
             console.log(
                 "[CONVERSATION FILTER] Valid conversations:",
@@ -1117,9 +1164,15 @@ function MainLayout() {
                                         unread:
                                             isMine
                                                 ? conversation.unread
-                                                : activeIdRef.current === conversation.id
+                                                : String(activeIdRef.current) === String(conversation.id)
                                                     ? 0
                                                     : conversation.unread + 1,
+
+                                        lastReadAt:
+                                            !isMine &&
+                                            String(activeIdRef.current) === String(conversation.id)
+                                                ? date.getTime()
+                                                : conversation.lastReadAt,
                                     }
                                     : conversation
                             )
