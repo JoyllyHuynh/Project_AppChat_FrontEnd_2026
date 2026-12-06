@@ -41,36 +41,39 @@ const getMessageTimestamp = (message) => {
         : Number.POSITIVE_INFINITY;
 };
 
-
 const areSameMessage = (first, second) => {
     if (first._pending && second._pending) {
         return false;
     }
-
-    if (
-        hasMessageId(first) && 
-        hasMessageId(second)
-    ) {
-        return String(first.id) === String(second.id);
-    }
-
     const isPendingMatch =
-        first._pending !== second._pending;
+        Boolean(first._pending) !== Boolean(second._pending);
 
     if (isPendingMatch) {
+        const firstSender = first.name || first.own || first.senderId;
+        const secondSender = second.name || second.own || second.senderId;
+
         const sameContent =
-            (first.name || first.own) === (second.name || second.own) &&
+            firstSender === secondSender &&
             first.to === second.to &&
             first.mes === second.mes;
 
         if (!sameContent) return false;
 
-        const timeDifference = Math.abs(
-            getMessageTimestamp(first) -
-            getMessageTimestamp(second)
-        );
+        const firstTime = getMessageTimestamp(first);
+        const secondTime = getMessageTimestamp(second);
 
-        return timeDifference <= 60000;
+        if (
+            !Number.isFinite(firstTime) ||
+            !Number.isFinite(secondTime)
+        ) {
+            return false;
+        }
+
+        return Math.abs(firstTime - secondTime) <= 60000;
+    }
+
+    if (hasMessageId(first) && hasMessageId(second)) {
+        return String(first.id) === String(second.id);
     }
 
     return (
@@ -92,9 +95,26 @@ const mergeMessages = (currentMessages, newMessages) => {
 
         if (duplicateIndex === -1) {
             merged.push(message);
+            return;
+        }
+
+        const existingMessage = merged[duplicateIndex];
+
+        if (existingMessage._pending && !message._pending) {
+            merged[duplicateIndex] = {
+                ...existingMessage,
+                ...message,
+                _pending: false,
+            };
+        } else if (!existingMessage._pending && message._pending) {
+            merged[duplicateIndex] = {
+                ...message,
+                ...existingMessage,
+                _pending: false,
+            };
         } else {
             merged[duplicateIndex] = {
-                ...merged[duplicateIndex],
+                ...existingMessage,
                 ...message,
                 _pending: message._pending ?? false,
             };
@@ -106,6 +126,7 @@ const mergeMessages = (currentMessages, newMessages) => {
             getMessageTimestamp(first) - getMessageTimestamp(second)
     );
 };
+
 
 export const fetchChatMessages = createAsyncThunk(
     "chat/fetchChatMessages",
