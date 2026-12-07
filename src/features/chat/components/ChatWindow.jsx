@@ -970,7 +970,6 @@ function ChatWindow({
                                     const isMine =
                                         String(item.senderId).trim().toLowerCase() ===
                                         String(currentUser.username || currentUser.id).trim().toLowerCase();
-
                                     return (
                                         <div
                                             id={`message-${item.id}`}
