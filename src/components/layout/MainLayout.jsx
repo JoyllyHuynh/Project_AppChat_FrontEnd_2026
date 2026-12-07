@@ -13,12 +13,9 @@ import useTheme from "../../hooks/useTheme";
 import { joinRoom, getPeopleChatMessages, getRoomChatMessages, } from "../../features/chat/services/chatSocketService";
 import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-    loadMutedConversations,
-    saveMutedConversations,
-    getConversationMuteKey,
-    isConversationMuted,
-} from "../../features/chat/services/mutedConversationService";
+import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted} from "../../features/chat/services/mutedConversationService";
+import { fetchAvatars, setAvatar } from "../../store/avatarSlice";
+import { AVATAR_ROOM, parseAvatarMessage } from "../../features/chat/services/avatarRoomService";
 
 const parseMessageDate = (value) => {
     if (value == null) return null;
