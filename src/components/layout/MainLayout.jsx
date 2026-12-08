@@ -17,6 +17,11 @@ import { loadMutedConversations, saveMutedConversations, getConversationMuteKey,
 import { fetchAvatars, setAvatar } from "../../store/avatarSlice";
 import { AVATAR_ROOM, parseAvatarMessage } from "../../features/chat/services/avatarRoomService";
 
+const HIDDEN_ROOMS = new Set(
+    [AVATAR_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
+);
+const EMPTY_AVATARS = {};
+
 const parseMessageDate = (value) => {
     if (value == null) return null;
 
@@ -423,7 +428,7 @@ function MainLayout() {
                             ? {
                                 ...conversation,
                                 lastMessage: `You: ${result.mes}`,
-                                time: sentAt?.toLocaleTimeString("vi-VN", {
+                                time: sentAt?.toLocaleTimeString("en-US", {
                                     hour: "2-digit",
                                     minute: "2-digit",
                                 }) || "",
@@ -680,10 +685,15 @@ function MainLayout() {
         (state) => state.presence.byUser
     );
 
+    const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+    useEffect(() => {
+        console.log("[AVATAR] byUser:", avatarByUser);
+    }, [avatarByUser]);
     const conversationsWithGroupPresence = useMemo(() => {
         return conversationsWithStatus.map((conversation) => {
             if (Number(conversation.type) !== 1) {
-                return conversation;
+                const sharedAvatar = avatarByUser[String(conversation.name || "").trim().toLowerCase()];
+                return sharedAvatar ? { ...conversation, avatar: sharedAvatar } : conversation;
             }
 
             const members = membersByRoom?.[conversation.name] || [];
@@ -692,19 +702,21 @@ function MainLayout() {
                 (member) => presenceByUser[member.name] === true
             ).length;
 
-            return {
-                ...conversation,
-                memberCount: members.length,
-                onlineCount,
+            return {...conversation, memberCount: members.length, onlineCount,
                 membersLoaded: Array.isArray(membersByRoom?.[conversation.name]),
             };
         });
-    }, [conversationsWithStatus, membersByRoom, presenceByUser]);
+    }, [conversationsWithStatus, membersByRoom, presenceByUser, avatarByUser]);
+
+    const activeGroupItem = conversationsWithGroupPresence.find(
+        (item) => item.id === activeId
+    );
 
     const activeConversationWithPresence = activeConversationWithStatus
         ? {
-            ...conversationsWithGroupPresence.find((item) => item.id === activeId),
+            ...activeGroupItem,
             ...activeConversationWithStatus,
+            avatar: activeGroupItem?.avatar ?? activeConversationWithStatus.avatar,
         }
         : activeConversationWithStatus;
 
@@ -737,7 +749,7 @@ function MainLayout() {
                     content: message.mes,
                     sentAt: date ? date.toISOString() : null,
                     time: date
-                        ? date.toLocaleTimeString("vi-VN", {
+                        ? date.toLocaleTimeString("en-US", {
                             hour: "2-digit",
                             minute: "2-digit",
                         })
@@ -774,6 +786,10 @@ function MainLayout() {
     }, [dispatch]);
 
     useEffect(() => {
+        if (authUser?.username) dispatch(fetchAvatars());
+    }, [dispatch, authUser?.username]);
+
+    useEffect(() => {
         console.log("[GET_USER_LIST] Users:", users);
         console.log("[GET_USER_LIST] Loading:", usersLoading);
         console.log("[GET_USER_LIST] Error:", error);
@@ -797,6 +813,10 @@ function MainLayout() {
                     const type = Number(user.type);
 
                     if (!name || (type !== 0 && type !== 1)) {
+                        return null;
+                    }
+
+                    if (HIDDEN_ROOMS.has(name.toLowerCase())) {
                         return null;
                     }
 
@@ -1004,9 +1024,7 @@ function MainLayout() {
         if (usersLoading || users.length === 0) return;
 
         const groupRooms = users.filter(
-            (user) =>
-                Number(user.type) === 1 &&
-                user.name?.trim()
+            (user) => Number(user.type) === 1 && user.name?.trim() && !HIDDEN_ROOMS.has(user.name.trim().toLowerCase())
         );
 
         const uniqueRooms = [
@@ -1103,6 +1121,16 @@ function MainLayout() {
             incomingMessages.forEach((message) => {
                 if (!message?.mes) return;
 
+                if (message.to === AVATAR_ROOM) {
+                    const avatarUrl = parseAvatarMessage(message.mes);
+                    const avatarSender = String(message.name || "").trim().toLowerCase();
+
+                    if (avatarUrl !== undefined && avatarSender) {
+                        dispatch(setAvatar({ username: avatarSender, url: avatarUrl }));
+                    }
+                    return;
+                }
+
                 const normalizeName = (value) =>
                     String(value || "").trim().toLowerCase();
 
@@ -1153,7 +1181,7 @@ function MainLayout() {
                                             isMine
                                                 ? `You: ${message.mes}`
                                                 : `${message.name || "Someone"}: ${message.mes}`,
-                                        time: date.toLocaleTimeString("vi-VN", {
+                                        time: date.toLocaleTimeString("en-US", {
                                             hour: "2-digit",
                                             minute: "2-digit",
                                         }),
@@ -1202,7 +1230,7 @@ function MainLayout() {
                                     lastMessage: isMine
                                         ? `You: ${message.mes}`
                                         : message.mes,
-                                    time: date.toLocaleTimeString("vi-VN", {
+                                    time: date.toLocaleTimeString("en-US", {
                                         hour: "2-digit",
                                         minute: "2-digit",
                                     }),

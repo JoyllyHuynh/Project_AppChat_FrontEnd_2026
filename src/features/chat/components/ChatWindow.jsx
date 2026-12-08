@@ -58,7 +58,7 @@ function formatMessageDate(timestamp) {
         return "Yesterday";
     }
 
-    return messageDate.toLocaleDateString("vi-VN", {
+    return messageDate.toLocaleDateString("en-US", {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -74,7 +74,7 @@ function formatMessageDateTime(timestamp) {
         return "Unknown";
     }
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("en-US", {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -116,6 +116,8 @@ function getFileType(fileName) {
         icon: "file",
     };
 }
+
+const EMPTY_AVATARS = {};
 
 function ChatWindow({
     conversation,
@@ -186,6 +188,10 @@ function ChatWindow({
     const presenceByUser = useSelector(
         (state) => state.presence.byUser
     );
+
+    const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+    const getSharedAvatar = (username) => avatarByUser[String(username || "").trim().toLowerCase()];
+
     useEffect(() => {
         setSelectedAttachments([]);
         selectedAttachmentsRef.current = [];
@@ -232,12 +238,13 @@ function ChatWindow({
 
     const roomMembers = rawRoomMembers.map((member) => {
         if (typeof member === "string") {
-            return { name: member, avatar: "" };
+            return { name: member, avatar: getSharedAvatar(member) || "" };
         }
+        const memberName = member.name || member.username || member.userName || "";
         return {
             ...member,
-            name: member.name || member.username || member.userName || "",
-            avatar: member.avatar || member.avatarUrl || "",
+            name: memberName,
+            avatar: getSharedAvatar(memberName) || member.avatar || member.avatarUrl || "",
         };
     });
 
@@ -669,6 +676,12 @@ function ChatWindow({
                                             {currentUser.username?.charAt(0).toUpperCase() || "?"}
                                         </div>
                                     )
+                                ) : getSharedAvatar(selectedMessageInfo.senderId) ? (
+                                    <img
+                                        src={getSharedAvatar(selectedMessageInfo.senderId)}
+                                        alt="Sender avatar"
+                                        className="message-info-avatar"
+                                    />
                                 ) : (
                                     <div className="message-info-avatar message-avatar-fallback">
                                         {selectedMessageInfo.senderId?.charAt(0).toUpperCase() || "?"}
@@ -970,6 +983,7 @@ function ChatWindow({
                                     const isMine =
                                         String(item.senderId).trim().toLowerCase() ===
                                         String(currentUser.username || currentUser.id).trim().toLowerCase();
+                                        const senderAvatar = getSharedAvatar(item.senderId);
                                     return (
                                         <div
                                             id={`message-${item.id}`}
@@ -996,7 +1010,11 @@ function ChatWindow({
                                                         background: "transparent",
                                                     }}
                                                 >
-                                                    {item.senderId?.charAt(0).toUpperCase() || "?"}
+                                                    {senderAvatar ? (
+                                                        <img src={senderAvatar} alt={item.senderId} className="message-avatar-img" />
+                                                    ) : (
+                                                        item.senderId?.charAt(0).toUpperCase() || "?"
+                                                    )}
 
                                                     {presenceByUser[item.senderId] === true && (
                                                         <span className="online-indicator"></span>

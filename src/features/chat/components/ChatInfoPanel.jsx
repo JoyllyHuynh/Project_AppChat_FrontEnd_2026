@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, BellOff ,Pin, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X } from 'lucide-react';
 import '../../../styles/chat-info-panel.css';
+import { useSelector } from 'react-redux';
+
+const EMPTY_AVATARS = {};
 
 export const ChatInfoPanel = ({
   conversationType = 1,
@@ -16,6 +19,8 @@ export const ChatInfoPanel = ({
   isMuted = false,
   onToggleMute,
 }) => {
+
+  const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
   const isGroup = Number(conversationType) === 1;
   const displayName = roomName || (isGroup ? 'Nhóm chat' : 'Người dùng');
   const [isMembersOpen, setIsMembersOpen] = useState(true);
@@ -200,7 +205,11 @@ export const ChatInfoPanel = ({
                       <div className="member-info">
                         <div className="member-avatar-wrap">
                           <img
-                              src={member.avatar || `https://i.pravatar.cc/150?u=${encodeURIComponent(memberName)}`}
+                              src={
+                                  avatarByUser[String(memberName).trim().toLowerCase()] ||
+                                  member.avatar ||
+                                  `https://i.pravatar.cc/150?u=${encodeURIComponent(memberName)}`
+                              }
                               alt="avatar"
                               className="member-avatar"
                           />
