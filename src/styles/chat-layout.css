@@ -725,6 +725,14 @@ textarea:focus-visible {
     object-fit: cover;
 }
 
+.message-avatar-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
 .message-avatar .online-indicator {
     position: absolute;
     right: -2px;

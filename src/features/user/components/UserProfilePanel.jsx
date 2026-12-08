@@ -8,6 +8,9 @@ import {
 } from 'lucide-react';
 
 import '../../../styles/friend-list.css';
+import { useSelector } from 'react-redux';
+
+const EMPTY_AVATARS = {};
 
 const UserProfilePanel = ({
     user,
@@ -15,6 +18,12 @@ const UserProfilePanel = ({
     sentRequests = {},
     onSendFriendRequest,
 }) => {
+    const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+    const sharedAvatar = avatarByUser[
+            String(user?.name || user?.username || user?.userName || '')
+                .trim()
+                .toLowerCase()
+            ];
     if (!user) return null;
 
     const handleSendFriendRequest = () => {
@@ -52,6 +61,7 @@ const UserProfilePanel = ({
                         <div className="zalo-profile-avatar-container">
                             <img
                                 src={
+                                    sharedAvatar ||
                                     user.avatar ||
                                     user.avatarUrl ||
                                     `https://i.pravatar.cc/150?u=${encodeURIComponent(
