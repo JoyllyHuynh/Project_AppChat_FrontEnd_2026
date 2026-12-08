@@ -9,7 +9,6 @@ import { setUserStatus, updateProfile } from "../../../store/authSlice";
 import { validateProfile } from "../../../utils/validators";
 import { resizeImageToDataUrl, validateAvatarFile } from "../../../utils/image";
 import { uploadImage } from "../../../services/cloudinaryService";
-import "../../chat/services/avatarRoomTest";
 import { publishAvatar } from "../../chat/services/avatarRoomService";
 
 const STATUS_OPTIONS = [

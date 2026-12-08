@@ -38,3 +38,6 @@ export const parseAvatarMessage = (mes) => {
     if (value === AVATAR_NONE) return null;
     return CLOUDINARY_URL.test(value) ? value : undefined;
 };
+
+export const isAvatarRoom = (name) =>
+    String(name || "").trim().toLowerCase() === AVATAR_ROOM.toLowerCase();

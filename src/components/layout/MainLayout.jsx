@@ -16,6 +16,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted} from "../../features/chat/services/mutedConversationService";
 import { fetchAvatars, setAvatar } from "../../store/avatarSlice";
 import { AVATAR_ROOM, parseAvatarMessage } from "../../features/chat/services/avatarRoomService";
+import { syncUnreadNotifications, markConversationNotificationsRead } from "../../features/notifications/services/offlineNotifications";
+import { fetchNotifications } from "../../features/notifications/notificationSlice";
+import useSettings from "../../features/settings/hooks/useSettings";
 
 const HIDDEN_ROOMS = new Set(
     [AVATAR_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
@@ -61,6 +64,7 @@ function MainLayout() {
     const conversationStorageKey = `webchat_conversations_${username}`;
 
     const { theme, toggleTheme } = useTheme();
+    const { settings } = useSettings();
 
     const location = useLocation();
     const navigate = useNavigate();
@@ -91,6 +95,19 @@ function MainLayout() {
         saveMutedConversations(mutedConversations);
     }, [mutedConversations]);
 
+    useEffect(() => {
+        if (!authUser?.username || conversations.length === 0) return;
+
+        const changed = syncUnreadNotifications({
+            username: authUser.username,
+            conversations,
+            isMuted: (muteKey) => isConversationMuted(muteKey, undefined, mutedConversations),
+            showPreview: settings?.messagePreview !== false,
+        });
+
+        if (changed) dispatch(fetchNotifications());
+    }, [conversations, authUser?.username, mutedConversations, settings?.messagePreview, dispatch]);
+
     const handleToggleMuteConversation = (convOrName, type) => {
         const key = getConversationMuteKey(convOrName, type);
         if (!key) return;
@@ -106,6 +123,8 @@ function MainLayout() {
     const activeIdRef = useRef(activeId);
 
     const requestedRoomMembersRef = useRef(new Set());
+
+    const handleNavigationRef = useRef(null);
 
     const [messages, setMessages] = useState(initialMessages);
 
@@ -146,6 +165,17 @@ function MainLayout() {
         }
     }, [conversations, conversationStorageKey, username]);
 
+    const markNotificationsRead = (conversation) => {
+        if (!conversation || !authUser?.username) return;
+
+        const changed = markConversationNotificationsRead({
+            username: authUser.username,
+            conversation,
+        });
+
+        if (changed) dispatch(fetchNotifications());
+    };
+
     const handleSelectConversation = (id) => {
         activeIdRef.current = id;
         setActiveId(id);
@@ -168,6 +198,7 @@ function MainLayout() {
         );
 
         if (!selectedConversation) return;
+        markNotificationsRead(selectedConversation);
 
         if (Number(selectedConversation.type) === 1) {
             dispatch(
@@ -201,13 +232,17 @@ function MainLayout() {
 
         if (!matchedConversation) return;
 
+        if (handleNavigationRef.current === location.key) return;
+        handleNavigationRef.current = location.key;
+        markNotificationsRead(matchedConversation);
+
         activeIdRef.current = matchedConversation.id;
         setActiveId(matchedConversation.id);
 
         setConversations((prev) =>
             prev.map((item) =>
                 String(item.id) === String(matchedConversation.id)
-                    ? { ...item, unread: 0 }
+                    ? { ...item, unread: 0, lastReadAt: Date.now() }
                     : item
             )
         );
@@ -229,7 +264,7 @@ function MainLayout() {
         }
 
         navigate(location.pathname, { replace: true, state: null });
-    }, [location.state, location.pathname, conversations, dispatch, navigate]);
+    }, [location.state, location.key, location.pathname, conversations, dispatch, navigate]);
 
     const handleSearchUser = async (searchName) => {
         const trimmedName = searchName.trim();
@@ -240,7 +275,7 @@ function MainLayout() {
             trimmedName.toLowerCase() ===
             authUser?.username?.trim().toLowerCase()
         ) {
-            alert("Bạn không thể mở cuộc trò chuyện với chính mình.");
+            alert("You can't open a conversation with yourself.");
             return;
         }
 
@@ -301,7 +336,7 @@ function MainLayout() {
             console.error("[SEARCH] Cannot open user:", error);
             alert(
                 error?.message ||
-                "Không thể mở cuộc trò chuyện với người dùng này."
+                "Could not open a conversation with this user"
             );
         }
     };
@@ -371,7 +406,7 @@ function MainLayout() {
 
             alert(
                 error?.message ||
-                "Không thể tham gia phòng chat này."
+                "Could not join this chat room."
             );
         }
     };
@@ -670,10 +705,6 @@ function MainLayout() {
         sendError,
     } = useSelector((state) => state.chat);
 
-    useEffect(() => {
-        console.log("[AUTH USER]", authUser);
-    }, [authUser]);
-
     const activeConversation = conversations.find(
         (item) => item.id === activeId
     );
@@ -895,7 +926,7 @@ function MainLayout() {
                             lastMessageText =
                                 normalizeName(senderName) === currentUsername
                                     ? `You: ${messageContent}`
-                                    : messageContent;
+                                    : `${senderName || name}: ${messageContent}`;
                         }
                     }
 
@@ -1229,7 +1260,7 @@ function MainLayout() {
                                     ...conversation,
                                     lastMessage: isMine
                                         ? `You: ${message.mes}`
-                                        : message.mes,
+                                        : `${message.name}: ${message.mes}`,
                                     time: date.toLocaleTimeString("en-US", {
                                         hour: "2-digit",
                                         minute: "2-digit",

@@ -22,7 +22,7 @@ export const ChatInfoPanel = ({
 
   const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
   const isGroup = Number(conversationType) === 1;
-  const displayName = roomName || (isGroup ? 'Nhóm chat' : 'Người dùng');
+  const displayName = roomName || (isGroup ? 'Group chat' : 'User');
   const [isMembersOpen, setIsMembersOpen] = useState(true);
 
   const [isEditingName, setIsEditingName] = useState(false);

@@ -777,7 +777,7 @@ function ChatWindow({
                                             ? "Active now"
                                             : conversation.status === "offline"
                                                 ? "Offline"
-                                                : "Đang kiểm tra..."}
+                                                : "Checking..."}
                                     </p>
                                 )}
 
@@ -809,13 +809,13 @@ function ChatWindow({
                                         boxShadow: '0 4px 16px rgba(0,0,0,0.15)'
                                     }}>
                                         <h3 style={{ margin: '0 0 16px 0', fontSize: '18px', fontWeight: 'bold', color: '#333' }}>
-                                            Đổi tên nhóm
+                                            Rename group
                                         </h3>
                                         <input
                                             type="text"
                                             value={newGroupName}
                                             onChange={(e) => setNewGroupName(e.target.value)}
-                                            placeholder="Nhập tên nhóm mới..."
+                                            placeholder="Enter new group name..."
                                             autoFocus
                                             style={{
                                                 width: '100%',
@@ -845,7 +845,7 @@ function ChatWindow({
                                                     fontWeight: '500'
                                                 }}
                                             >
-                                                Hủy
+                                                Cancel
                                             </button>
                                             <button
                                                 type="button"
@@ -860,7 +860,7 @@ function ChatWindow({
                                                     fontWeight: '500'
                                                 }}
                                             >
-                                                Lưu
+                                                Save
                                             </button>
                                         </div>
                                     </div>
@@ -998,7 +998,7 @@ function ChatWindow({
                                                     onClick={() => handleOpenGroupMemberProfile(item.senderId)}
                                                     title={
                                                         Number(conversation.type) === 1
-                                                            ? `Xem hồ sơ ${item.senderId}`
+                                                            ? `View ${item.senderId}`
                                                             : ""
                                                     }
                                                     style={{

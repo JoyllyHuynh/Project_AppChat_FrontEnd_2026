@@ -158,7 +158,7 @@ export const FriendList = () => {
         <div className="friend-search-wrapper">
           <input
             type="text"
-            placeholder="Tìm bạn..."
+            placeholder="Search friends..."
             value={searchTerm}
             onChange={handleSearchChange}
             className="friend-search-input"
@@ -174,7 +174,7 @@ export const FriendList = () => {
       <div className="friend-list-container">
         {usersLoading && usersWithStatus.length === 0 && (
           <p className="friend-loading-text">
-            Đang tải danh sách người dùng...
+            Loading users...
           </p>
         )}
 
@@ -187,8 +187,8 @@ export const FriendList = () => {
         {!usersLoading && !error && displayList.length === 0 && (
           <p className="friend-empty-text">
             {searchTerm.trim()
-              ? 'Không tìm thấy người dùng phù hợp.'
-              : 'Chưa có người dùng nào.'}
+              ? 'No matching users found.'
+              : 'No users yet.'}
           </p>
         )}
 
