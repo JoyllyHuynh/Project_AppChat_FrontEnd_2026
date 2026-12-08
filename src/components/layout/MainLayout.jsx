@@ -7,6 +7,7 @@ import { currentUser, initialMessages, } from "../../services/mock/chatData";
 import { getConversationLabelData, saveConversationLabelData, generateLabelId, } from "../../features/chat/services/conversationLabelService";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
+import { checkUserExist } from "../../features/user/services/userSocketService";
 import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
@@ -291,6 +292,13 @@ function MainLayout() {
         }
 
         try {
+            const exists = await checkUserExist(trimmedName);
+
+            if (!exists) {
+                alert(`User does not exist "${trimmedName}".`);
+                return;
+            }
+
             await dispatch(
                 fetchChatMessages({
                     name: trimmedName,

@@ -1,5 +1,19 @@
 import { request } from "../../../services/api/socketClient";
 
+export const checkUserExist = async (username) => {
+    const trimmedName = username?.trim();
+
+    if (!trimmedName) {
+        throw new Error("Username cannot be empty.");
+    }
+
+    const data = await request("CHECK_USER_EXIST", {
+        user: trimmedName,
+    });
+
+    return data?.status === true;
+};
+
 const onlineChecksInFlight = new Map();
 
 export const getUserList = async () => {
