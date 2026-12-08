@@ -117,7 +117,7 @@ function ConversationList({
         event.preventDefault();
 
         if (!labelName.trim()) {
-            setLabelError("Vui lòng nhập tên nhãn.");
+            setLabelError("Please enter a label name.");
             return;
         }
 
@@ -131,7 +131,7 @@ function ConversationList({
 
         if (!success) {
             setLabelError(
-                "Tên nhãn đã tồn tại hoặc không hợp lệ."
+                "This label name already exists or is invalid"
             );
             return;
         }
@@ -141,7 +141,7 @@ function ConversationList({
 
     const handleDeleteLabel = (label) => {
         const confirmed = window.confirm(
-            `Bạn có chắc muốn xóa nhãn "${label.name}" không?`
+            `Are you sure you want to delete the label "${label.name}"?`
         );
 
         if (!confirmed) return;
@@ -470,7 +470,7 @@ function ConversationList({
                                     <button
                                         type="button"
                                         className="conversation-label-action"
-                                        title="Gán nhãn"
+                                        title="Assign label"
                                         onClick={() =>
                                             setOpenLabelConversationId((prev) =>
                                                 prev === conversation.id
@@ -485,7 +485,7 @@ function ConversationList({
                                     {openLabelConversationId === conversation.id && (
                                         <div className="conversation-label-menu">
                                             <div className="conversation-label-menu-title">
-                                                Chọn nhãn
+                                                Select label
                                             </div>
 
                                             <button
@@ -496,7 +496,7 @@ function ConversationList({
                                                     setOpenLabelConversationId(null);
                                                 }}
                                             >
-                                                Không có nhãn
+                                                No label
                                             </button>
 
                                             {labels.map((label) => (

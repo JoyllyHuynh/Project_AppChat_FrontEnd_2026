@@ -4,10 +4,21 @@ import { AtSign, Bell, CheckCheck, Info, Loader2, MessageSquare, RefreshCw, User
 import Alert from '../../../components/common/Alert';
 import { fetchNotifications, markAllAsRead, markAsRead, selectNotifications, selectUnreadCount } from '../notificationSlice';
 import { formatRelativeTime } from '../../../utils/formatTime';
+import { useNavigate } from 'react-router-dom';
 
 const ICONS = { message: MessageSquare, mention: AtSign, friend: UserPlus, system: Info };
 
+const getTarget = (n) => {
+    if (n.type !== 'message') return null;
+    if (n.room) return { name: n.room, type: 1 };
+    if (n.sender) return { name: n.sender, type: 0 };
+    const [kind, ...rest] = String(n.conversation || '').split(':');
+    const name = rest.join(':');
+    return name ? { name, type: kind === 'room' ? 1 : 0 } : null;
+};
+
 export default function NotificationsPage() {
+    const navigate = useNavigate();
     const dispatch = useDispatch();
     const items = useSelector(selectNotifications);
     const unread = useSelector(selectUnreadCount);
@@ -32,6 +43,16 @@ export default function NotificationsPage() {
 
     const handleOpen = (n) => {
         if (!n.read) dispatch(markAsRead(n.id));
+
+        const target = getTarget(n);
+        if (target) {
+            navigate('/chat', {
+                state: {
+                    selectedConversationName: target.name,
+                    type: target.type,
+                },
+            });
+        }
     };
 
     return (
