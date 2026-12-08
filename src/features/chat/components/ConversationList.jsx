@@ -139,32 +139,57 @@ function ConversationList({
         handleCancelForm();
     };
 
+    const normalizeNameForSearch = (value) =>
+    String(value || "").trim().toLocaleLowerCase("vi");
+
     const handleDeleteLabel = (label) => {
-        const confirmed = window.confirm(
-            `Are you sure you want to delete the label "${label.name}"?`
-        );
+            const confirmed = window.confirm(
+                `Are you sure you want to delete the label "${label.name}"?`
+            );
 
-        if (!confirmed) return;
+            if (!confirmed) return;
 
-        onDeleteLabel(label.id);
+            onDeleteLabel(label.id);
 
-        if (editingLabel?.id === label.id) {
-            handleCancelForm();
-        }
-    };
+            if (editingLabel?.id === label.id) {
+                handleCancelForm();
+            }
+        };
 
-    const handleServerSearch = async () => {
+        const handleServerSearch = async () => {
         const trimmedKeyword = keyword.trim();
 
         if (!trimmedKeyword) return;
 
-        try {
-            setShowSearchResults(true);
+        setShowSearchResults(false);
 
-            await dispatch(searchServerUsers());
-        } catch (error) {
-            console.error("[SEARCH] Failed:", error);
+        const existing = conversations.find(
+            (conversation) =>
+                normalizeNameForSearch(conversation.name) ===
+                    normalizeNameForSearch(trimmedKeyword) &&
+                (
+                    searchMode === "all" ||
+                    (searchMode === "users" && Number(conversation.type) === 0) ||
+                    (searchMode === "rooms" && Number(conversation.type) === 1)
+                )
+        );
+
+        if (existing) {
+            onSelect(existing.id);
+            return;
         }
+
+        if (searchMode === "users") {
+            await onSearchUser(trimmedKeyword);
+            return;
+        }
+
+        if (searchMode === "rooms") {
+            await onSearchRoom(trimmedKeyword);
+            return;
+        }
+
+        await onSearchUser(trimmedKeyword);
     };
 
     return (
