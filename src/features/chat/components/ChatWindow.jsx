@@ -24,6 +24,10 @@ import {
     File,
     Users,
     UserRound,
+    Search,
+    X,
+    ChevronUp,
+    ChevronDown,
 } from "lucide-react";
 
 function getDateKey(timestamp) {
@@ -110,6 +114,16 @@ function formatMessageDateTime(timestamp) {
     });
 }
 
+function normalizeSearchText(text) {
+    return String(text || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/Đ/g, "D")
+        .toLowerCase()
+        .trim();
+}
+
 function formatFileSize(bytes) {
     if (bytes < 1024) {
         return `${bytes} B`;
@@ -177,7 +191,11 @@ function ChatWindow({
     const selectedAttachmentsRef = useRef([]);
     const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
-
+    const [isMessageSearchOpen, setIsMessageSearchOpen] = useState(false);
+    const [messageSearchQuery, setMessageSearchQuery] = useState("");
+    const [activeSearchResultIndex, setActiveSearchResultIndex] = useState(0);
+    const [highlightedMessageId, setHighlightedMessageId] = useState(null);
+    const highlightTimerRef = useRef(null);
 
     const handleSaveRoomName = () => {
         if (!newGroupName.trim()) return;
@@ -232,6 +250,14 @@ function ChatWindow({
             document.removeEventListener("mousedown", handleClickOutside);
         };
     }, [activeMessageMenu]);
+
+    useEffect(() => {
+        return () => {
+            if (highlightTimerRef.current) {
+                clearTimeout(highlightTimerRef.current);
+            }
+        };
+    }, []);
 
     const [isInfoPanelOpen, setIsInfoPanelOpen] = useState(false);
     const membersByRoom = useSelector(
@@ -332,6 +358,60 @@ function ChatWindow({
 
         return groups;
     }, {});
+
+    const normalizedSearchQuery = normalizeSearchText(messageSearchQuery);
+
+    const messageSearchResults = normalizedSearchQuery
+        ? messages.filter((item) =>
+            normalizeSearchText(item.content).includes(normalizedSearchQuery)
+        )
+        : [];
+
+    const handleNavigateSearchResult = (index) => {
+        if (
+            index < 0 ||
+            index >= messageSearchResults.length
+        ) return;
+
+        const targetMessage = messageSearchResults[index];
+
+        if (!targetMessage?.id) {
+            console.warn("Không tìm thấy ID của tin nhắn:", targetMessage);
+            return;
+        }
+
+        setActiveSearchResultIndex(index);
+        setHighlightedMessageId(String(targetMessage.id));
+
+        if (highlightTimerRef.current) {
+            clearTimeout(highlightTimerRef.current);
+        }
+
+        requestAnimationFrame(() => {
+            const element = document.getElementById(
+                `message-${targetMessage.id}`
+            );
+
+            if (!element) {
+                console.warn("Không tìm thấy phần tử tin nhắn:", targetMessage.id);
+                return;
+            }
+
+            element.scrollIntoView({
+                behavior: "smooth",
+                block: "center",
+            });
+        });
+
+        highlightTimerRef.current = setTimeout(() => {
+            setHighlightedMessageId(null);
+        }, 2000);
+    };
+
+    const handleMessageSearchChange = (value) => {
+        setMessageSearchQuery(value);
+        setActiveSearchResultIndex(0);
+    };
 
     const messageInputRef = useRef(null);
 
@@ -801,6 +881,21 @@ function ChatWindow({
 
                             <button
                                 type="button"
+                                className={`icon-button ${isMessageSearchOpen ? "active" : ""}`}
+                                title="Search messages"
+                                onClick={() => {
+                                    console.log("SEARCH BUTTON CLICKED");
+                                    setIsMessageSearchOpen((prev) => {
+                                        console.log("Search panel:", !prev);
+                                        return !prev;
+                                    });
+                                }}
+                            >
+                                <Search size={20} />
+                            </button>
+
+                            <button
+                                type="button"
                                 className="icon-button"
                                 title="More"
                                 onClick={() => setIsInfoPanelOpen((prev) => !prev)}
@@ -809,6 +904,120 @@ function ChatWindow({
                             </button>
                         </div>
                     </header>
+
+                    {isMessageSearchOpen && (
+                        <div className="message-search-panel">
+                            <div className="message-search-input-wrapper">
+                                <Search size={18} />
+
+                                <input
+                                    type="text"
+                                    placeholder="Search in this conversation..."
+                                    value={messageSearchQuery}
+                                    onChange={(e) =>
+                                        handleMessageSearchChange(e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" && messageSearchResults.length > 0) {
+                                            handleNavigateSearchResult(activeSearchResultIndex);
+                                        }
+                                        if (e.key === "Escape") {
+                                            setIsMessageSearchOpen(false);
+                                        }
+                                    }}
+                                    autoFocus
+                                />
+
+                                <span className="message-search-count">
+                                    {messageSearchQuery.trim()
+                                        ? messageSearchResults.length > 0
+                                            ? `${activeSearchResultIndex + 1}/${messageSearchResults.length}`
+                                            : "0 results"
+                                        : "Search"}
+                                </span>
+
+                                <button
+                                    type="button"
+                                    title="Previous result"
+                                    disabled={messageSearchResults.length === 0}
+                                    onClick={() =>
+                                        handleNavigateSearchResult(
+                                            (activeSearchResultIndex - 1 +
+                                                messageSearchResults.length) %
+                                                messageSearchResults.length
+                                        )
+                                    }
+                                >
+                                    <ChevronUp size={18} />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    title="Next result"
+                                    disabled={messageSearchResults.length === 0}
+                                    onClick={() =>
+                                        handleNavigateSearchResult(
+                                            (activeSearchResultIndex + 1) %
+                                                messageSearchResults.length
+                                        )
+                                    }
+                                >
+                                    <ChevronDown size={18} />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    title="Close search"
+                                    onClick={() => {
+                                    console.log("SEARCH BUTTON CLICKED");
+                                    setIsMessageSearchOpen((prev) => {
+                                        console.log("Search panel:", !prev);
+                                        return !prev;
+                                    });
+                                }}
+                                >
+                                    <X size={18} />
+                                </button>
+                            </div>
+
+                            {messageSearchQuery.trim() && (
+                                <div className="message-search-results">
+                                    {messageSearchResults.length > 0 ? (
+                                        messageSearchResults.map((item, index) => (
+                                            <button
+                                                type="button"
+                                                key={item.id ?? index}
+                                                className={`message-search-result ${
+                                                    index === activeSearchResultIndex
+                                                        ? "selected"
+                                                        : ""
+                                                }`}
+                                                onClick={() =>
+                                                    handleNavigateSearchResult(index)
+                                                }
+                                            >
+                                                <span className="message-search-sender">
+                                                    {item.senderId}
+                                                </span>
+
+                                                <span className="message-search-content">
+                                                    {item.content}
+                                                </span>
+
+                                                <span className="message-search-time">
+                                                      {formatMessageDateTime(item.sentAt)}
+                                                </span>
+                                            </button>
+                                        ))
+                                    ) : (
+                                        <div className="message-search-empty">
+                                            No messages found
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     <section className="message-container" ref={messageContainerRef} style={{ flex: 1, overflowY: "auto" }}>
 
@@ -857,6 +1066,10 @@ function ChatWindow({
                                                 isFirstInGroup ? "message-group-start" : "message-group-middle"
                                             } ${
                                                 isLastInGroup ? "message-group-end" : ""
+                                            } ${
+                                                String(highlightedMessageId) === String(item.id)
+                                                    ? "message-search-highlight"
+                                                    : ""
                                             }`}
                                         >
                                             {!isMine && (
