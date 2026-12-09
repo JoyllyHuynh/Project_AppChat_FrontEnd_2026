@@ -1,31 +1,3 @@
-export const defaultLabels = [
-    {
-        id: "label-work",
-        name: "Công việc",
-        color: "#3B82F6",
-    },
-    {
-        id: "label-friends",
-        name: "Bạn bè",
-        color: "#8B5CF6",
-    },
-    {
-        id: "label-family",
-        name: "Gia đình",
-        color: "#F59E0B",
-    },
-    {
-        id: "label-personal",
-        name: "Cá nhân",
-        color: "#10B981",
-    },
-    {
-        id: "label-other",
-        name: "Khác",
-        color: "#64748B",
-    },
-];
-
 const getStorageKey = (username) => {
     const account = String(username || "guest")
         .trim()
@@ -33,6 +5,14 @@ const getStorageKey = (username) => {
 
     return `webchat_user_preferences:${account}`;
 };
+
+const LEGACY_DEFAULT_LABEL_IDS = new Set([
+    "label-work",
+    "label-friends",
+    "label-family",
+    "label-personal",
+    "label-other",
+]);
 
 export function getConversationLabelData(username) {
     try {
@@ -42,30 +22,53 @@ export function getConversationLabelData(username) {
 
         if (!storedData) {
             return {
-                labels: defaultLabels,
+                labels: [],
                 assignments: {},
             };
         }
 
         const parsedData = JSON.parse(storedData);
 
-        return {
-            labels: Array.isArray(parsedData.labels)
-                ? parsedData.labels
-                : defaultLabels,
+        const labels = Array.isArray(parsedData.labels)
+            ? parsedData.labels.filter(
+                (label) =>
+                    label &&
+                    typeof label.id === "string" &&
+                    typeof label.name === "string" &&
+                    typeof label.color === "string" &&
+                    !LEGACY_DEFAULT_LABEL_IDS.has(label.id)
+            )
+            : [];
 
-            assignments:
-                parsedData.assignments &&
-                typeof parsedData.assignments === "object" &&
-                !Array.isArray(parsedData.assignments)
-                    ? parsedData.assignments
-                    : {},
+        const validLabelIds = new Set(
+            labels.map((label) => label.id)
+        );
+
+        const rawAssignments =
+            parsedData.assignments &&
+            typeof parsedData.assignments === "object" &&
+            !Array.isArray(parsedData.assignments)
+                ? parsedData.assignments
+                : {};
+
+        const assignments = Object.fromEntries(
+            Object.entries(rawAssignments).filter(
+                ([, labelId]) => validLabelIds.has(labelId)
+            )
+        );
+
+        return {
+            labels,
+            assignments,
         };
     } catch (error) {
-        console.error("Cannot load conversation label data:", error);
+        console.error(
+            "Cannot load conversation label data:",
+            error
+        );
 
         return {
-            labels: defaultLabels,
+            labels: [],
             assignments: {},
         };
     }
@@ -76,14 +79,20 @@ export function saveConversationLabelData(username, data) {
         localStorage.setItem(
             getStorageKey(username),
             JSON.stringify({
-                labels: data.labels,
-                assignments: data.assignments,
+                labels: Array.isArray(data.labels)
+                    ? data.labels
+                    : [],
+                assignments: data.assignments || {},
             })
         );
 
         return true;
     } catch (error) {
-        console.error("Cannot save conversation label data:", error);
+        console.error(
+            "Cannot save conversation label data:",
+            error
+        );
+
         return false;
     }
 }

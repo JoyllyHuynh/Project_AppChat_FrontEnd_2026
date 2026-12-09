@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "./Sidebar";
 import ConversationList from "../../features/chat/components/ConversationList";
 import ChatWindow from "../../features/chat/components/ChatWindow";
-import { getReplyDelay, createIncomingMessage, generateAutoReply, generateIncomingContent } from "../../features/chat/services/chatMockService";
-import { currentUser, initialMessages, } from "../../services/mock/chatData";
 import { getConversationLabelData, saveConversationLabelData, generateLabelId, } from "../../features/chat/services/conversationLabelService";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
@@ -152,8 +150,6 @@ function MainLayout() {
     const requestedRoomMembersRef = useRef(new Set());
 
     const handleNavigationRef = useRef(null);
-
-    const [messages, setMessages] = useState(initialMessages);
 
     const [labelData, setLabelData] = useState(() => ({
         owner: username,
@@ -527,98 +523,6 @@ function MainLayout() {
                     : conv
             )
         );
-    };
-    const handleAutoReply = (conversationId, userMessage) => {
-        const conversation = conversations.find(
-            (item) => item.id === conversationId
-        );
-
-        if (!conversation) return;
-
-        const delay = getReplyDelay();
-
-        setTimeout(() => {
-            const reply = generateAutoReply({
-                conversation,
-                lastUserMessage: userMessage,
-            });
-
-            const incomingMessage = createIncomingMessage(reply);
-
-            setMessages((prev) => ({
-                ...prev,
-                [conversationId]: [
-                    ...(prev[conversationId] || []),
-                    incomingMessage,
-                ],
-            }));
-
-            setConversations((prev) => {
-                const updated = prev.map((item) =>
-                    item.id === conversationId
-                        ? {
-                            ...item,
-                            lastMessage: `${conversation.name}: ${reply.content}`,
-                            time: incomingMessage.time,
-                            timestamp: incomingMessage.sentAt,
-                            unread:
-                                activeIdRef.current === conversationId
-                                    ? 0
-                                    : item.unread + 1,
-                        }
-                        : item
-                );
-
-                return updated.sort(
-                    (a, b) => b.timestamp - a.timestamp
-                );
-            });
-        }, delay);
-    };
-
-    const handleSimulateIncoming = (conversationId) => {
-        const targetConversation = conversations.find(
-            (item) => item.id === conversationId
-        );
-
-        if (!targetConversation) return;
-
-        const senderId =
-            conversationId === 1 ? 2 : conversationId + 1;
-
-        const incomingMessage = createIncomingMessage({
-            senderId,
-            content: generateIncomingContent(),
-        });
-
-        setMessages((prev) => ({
-            ...prev,
-            [conversationId]: [
-                ...(prev[conversationId] || []),
-                incomingMessage,
-            ],
-        }));
-
-        setConversations((prev) => {
-            const updated = prev.map((item) =>
-                item.id === conversationId
-                    ? {
-                        ...item,
-                        lastMessage: `${targetConversation.name}: ${incomingMessage.content}`,
-                        time: incomingMessage.time,
-                        timestamp: incomingMessage.sentAt,
-                        unread:
-                            activeIdRef.current === conversationId
-                                ? 0
-                                : item.unread + 1,
-                    }
-                    : item
-            );
-
-            return updated.sort(
-                (a, b) => b.timestamp - a.timestamp
-            );
-        });
     };
 
     const handleCreateLabel = (name, color) => {
@@ -1376,12 +1280,12 @@ function MainLayout() {
                 conversation={activeConversationWithPresence}
                 messages={activeMessages}
                 currentUser={{
-                    ...currentUser,
-                    id: authUser?.username || currentUser.id,
+                    id: authUser?.username,
                     username: authUser?.username,
+                    name: authUser?.fullName || authUser?.username,
+                    avatar: authUser?.avatarUrl || "",
                 }}
                 onSendMessage={handleSendMessage}
-                onSimulateIncoming={handleSimulateIncoming}
                 conversations={conversationsWithStatus}
                 onBack={handleBackToConversationList}
                 onUpdateConversationName={handleUpdateConversationName}
