@@ -159,8 +159,11 @@ function ConversationList({
 
     const handleServerSearch = async () => {
         const trimmedKeyword = keyword.trim();
-        if (!trimmedKeyword) return;
+        if (!trimmedKeyword || serverSearchLoading) return;
+
+        setKeyword("");
         setShowSearchResults(false);
+        setSearchMode("all");
 
         const existing = conversations.find(
             (conversation) =>
