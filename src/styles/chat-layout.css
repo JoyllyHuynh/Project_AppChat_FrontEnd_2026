@@ -2360,6 +2360,12 @@ textarea:focus-visible {
     min-width: 0;
 }
 
+.conversation-pin-icon {
+    flex-shrink: 0;
+    color: var(--color-primary, #0068ff);
+    transform: rotate(45deg);
+}
+
 .group-chat-badge {
     display: inline-flex;
     align-items: center;

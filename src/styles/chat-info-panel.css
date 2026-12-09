@@ -76,6 +76,12 @@
   gap: 8px;
 }
 
+.chat-info-actions-direct {
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+}
+
 .chat-action-btn-item {
   display: flex;
   flex-direction: column;

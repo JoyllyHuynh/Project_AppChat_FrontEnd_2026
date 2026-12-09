@@ -7,6 +7,7 @@ import userReducer from "../features/user/userSlice";
 import chatReducer from "../features/chat/chatSlice";
 import settingsReducer from "../features/settings/settingsSlice";
 import presenceReducer from "../features/presence/presenceSlice";
+import visibilityReducer from "../store/visibilitySlice";
 
 export const store = configureStore({
     reducer: {
@@ -16,6 +17,7 @@ export const store = configureStore({
         chat: chatReducer,
         notifications: notificationReducer,
         settings: settingsReducer,
-        presence: presenceReducer
+        presence: presenceReducer,
+        visibility: visibilityReducer
     }
 });

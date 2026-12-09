@@ -7,6 +7,7 @@ import useSettings from "../hooks/useSettings";
 import { SETTING_GROUPS } from "../settingsConfig";
 import { logout } from "../../../store/authSlice";
 import BrowserPermissionNotice from "../../notifications/components/BrowserPermissionNotice";
+import { publishVisibility } from "../../presence/services/visibilityService";
 
 function SettingsPage() {
     const dispatch = useDispatch();
@@ -20,6 +21,15 @@ function SettingsPage() {
     const handleReset = () => {
         reset();
         flash.show("success", "Settings restored to defaults.");
+    };
+
+    const handleToggle = (key) => {
+        if (key === "showOnlineStatus") {
+            publishVisibility(!settings[key]).catch((error) => {
+                flash.show("error", "Could not share your online status with others.");
+            });
+        }
+        toggle(key);
     };
 
     return (
@@ -52,7 +62,7 @@ function SettingsPage() {
                                 <Toggle
                                     checked={settings[item.key]}
                                     label={item.label}
-                                    onChange={() => toggle(item.key)}
+                                    onChange={() => handleToggle(item.key)}
                                 />
                             </div>
                         ))}

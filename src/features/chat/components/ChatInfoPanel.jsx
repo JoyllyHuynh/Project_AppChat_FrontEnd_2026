@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, BellOff ,Pin, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X } from 'lucide-react';
+import { Bell, BellOff, Pin, PinOff, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X } from 'lucide-react';
 import '../../../styles/chat-info-panel.css';
 import { useSelector } from 'react-redux';
 
@@ -18,6 +18,8 @@ export const ChatInfoPanel = ({
   onRenameRoom,
   isMuted = false,
   onToggleMute,
+  isPinned = false,
+  onTogglePin,
 }) => {
 
   const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
@@ -149,7 +151,7 @@ export const ChatInfoPanel = ({
           </div>
         )}
 
-        <div className="chat-info-actions">
+        <div className={`chat-info-actions ${isGroup ? "" : "chat-info-actions-direct"}`}>
           <button
             type="button"
             className={`chat-action-btn-item ${isMuted ? 'active' : ''}`}
@@ -161,9 +163,16 @@ export const ChatInfoPanel = ({
             </div>
             <span>{isMuted ? 'Unmute' : 'Mute'}</span>
           </button>
-          <button className="chat-action-btn-item" title="Pin conversation">
-            <div className="chat-action-icon"><Pin size={18} /></div>
-            <span>Pin</span>
+          <button
+              type="button"
+              className={`chat-action-btn-item ${isPinned ? 'active' : ''}`}
+              title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+              onClick={onTogglePin}
+          >
+            <div className="chat-action-icon">
+              {isPinned ? <PinOff size={18} /> : <Pin size={18} />}
+            </div>
+            <span>{isPinned ? 'Unpin' : 'Pin'}</span>
           </button>
           {isGroup && (
             <>

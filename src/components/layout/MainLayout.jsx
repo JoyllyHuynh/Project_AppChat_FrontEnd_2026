@@ -17,9 +17,13 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted} from "../../features/chat/services/mutedConversationService";
 import { fetchAvatars, setAvatar } from "../../store/avatarSlice";
 import { AVATAR_ROOM, parseAvatarMessage } from "../../features/chat/services/avatarRoomService";
+import { fetchVisibility, setVisibility } from "../../store/visibilitySlice";
+import { parseVisibilityMessage } from "../../features/presence/services/visibilityService";
+import useVisiblePresence from "../../features/presence/hooks/useVisiblePresence";
 import { syncUnreadNotifications, markConversationNotificationsRead } from "../../features/notifications/services/offlineNotifications";
 import { fetchNotifications } from "../../features/notifications/notificationSlice";
 import useSettings from "../../features/settings/hooks/useSettings";
+import { getPinKey, loadPinnedConversations, savePinnedConversations } from "../../features/chat/services/pinnedConversationService";
 
 const HIDDEN_ROOMS = new Set(
     [AVATAR_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
@@ -119,6 +123,28 @@ function MainLayout() {
                 : [...prev, key]
         );
     };
+
+    const [pinnedConversations, setPinnedConversations] = useState(() =>
+        loadPinnedConversations(authUser?.username)
+    );
+
+    useEffect(() => {
+        setPinnedConversations(loadPinnedConversations(authUser?.username));
+    }, [authUser?.username]);
+
+    const handleTogglePinConversation = (conversation) => {
+        const key = getPinKey(conversation);
+        if (!key) return;
+
+        setPinnedConversations((prev) => {
+            const next = prev.includes(key)
+                ? prev.filter((item) => item !== key)
+                : [key, ...prev];
+            savePinnedConversations(authUser?.username, next);
+            return next;
+        });
+    };
+
     const [activeId, setActiveId] = useState(null);
 
     const activeIdRef = useRef(activeId);
@@ -720,9 +746,7 @@ function MainLayout() {
     const { conversationsWithStatus, activeConversationWithStatus } =
         useConversationPresence(conversations, activeConversation);
 
-    const presenceByUser = useSelector(
-        (state) => state.presence.byUser
-    );
+    const presenceByUser = useVisiblePresence();
 
     const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
     useEffect(() => {
@@ -746,6 +770,18 @@ function MainLayout() {
             };
         });
     }, [conversationsWithStatus, membersByRoom, presenceByUser, avatarByUser]);
+
+    const orderedConversations = useMemo(() => {
+        const withPin = conversationsWithGroupPresence.map((conversation) => ({
+            ...conversation,
+            pinned: pinnedConversations.includes(getPinKey(conversation)),
+        }));
+
+        return [
+            ...withPin.filter((conversation) => conversation.pinned),
+            ...withPin.filter((conversation) => !conversation.pinned),
+        ];
+    }, [conversationsWithGroupPresence, pinnedConversations]);
 
     const activeGroupItem = conversationsWithGroupPresence.find(
         (item) => item.id === activeId
@@ -825,7 +861,10 @@ function MainLayout() {
     }, [dispatch]);
 
     useEffect(() => {
-        if (authUser?.username) dispatch(fetchAvatars());
+        if (authUser?.username) {
+            dispatch(fetchAvatars());
+            dispatch(fetchVisibility());
+        }
     }, [dispatch, authUser?.username]);
 
     useEffect(() => {
@@ -1167,6 +1206,11 @@ function MainLayout() {
                     if (avatarUrl !== undefined && avatarSender) {
                         dispatch(setAvatar({ username: avatarSender, url: avatarUrl }));
                     }
+
+                    const visible = parseVisibilityMessage(message.mes);
+                    if (visible !== undefined && avatarSender) {
+                        dispatch(setVisibility({ username: avatarSender, visible }));
+                    }
                     return;
                 }
 
@@ -1296,7 +1340,7 @@ function MainLayout() {
             <Sidebar theme={theme} onToggleTheme={toggleTheme} />
 
             <ConversationList
-                conversations={conversationsWithGroupPresence}
+                conversations={orderedConversations}
                 groupConversations={groupConversations}
                 activeId={activeId}
                 onSelect={handleSelectConversation}
@@ -1328,6 +1372,8 @@ function MainLayout() {
                 onUpdateConversationName={handleUpdateConversationName}
                 mutedConversations={mutedConversations}
                 onToggleMuteConversation={handleToggleMuteConversation}
+                pinnedConversations={pinnedConversations}
+                onTogglePinConversation={handleTogglePinConversation}
             />
 
         </div>

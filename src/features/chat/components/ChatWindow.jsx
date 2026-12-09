@@ -5,6 +5,7 @@ import ChatInfoPanel from "./ChatInfoPanel";
 import UserProfilePanel from "../../user/components/UserProfilePanel";
 import AddMemberModal from "./AddMemberModal";
 import { isConversationMuted } from "../services/mutedConversationService";
+import { isConversationPinned } from "../services/pinnedConversationService";
 import {
     ArrowLeft,
     Phone,
@@ -128,6 +129,8 @@ function ChatWindow({
     onUpdateConversationName,
     mutedConversations = [],
     onToggleMuteConversation,
+    pinnedConversations = [],
+    onTogglePinConversation
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
@@ -1356,6 +1359,8 @@ function ChatWindow({
                         currentUsername={currentUser?.username || currentUser?.id}
                         isMuted={isConversationMuted(conversation, conversation?.type, mutedConversations)}
                         onToggleMute={() => onToggleMuteConversation?.(conversation, conversation?.type)}
+                        isPinned={isConversationPinned(conversation, conversation?.type, pinnedConversations)}
+                        onTogglePin={() => onTogglePinConversation?.(conversation)}
                         onAddMember={() => setIsAddMemberOpen(true)}
                         onRemoveMember={(memberName) => {
                             console.log("Remove member:", memberName);
