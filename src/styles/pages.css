@@ -253,6 +253,37 @@
     background: var(--color-surface-hover);
 }
 
+.notif-row {
+    position: relative;
+}
+
+.notif-row .notif-item {
+    padding-right: 40px;
+}
+
+.notif-delete {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    opacity: 0.6;
+}
+
+.notif-delete:hover {
+    opacity: 1;
+    background-color: var(--color-surface-hover);
+    color: #ef4444;
+}
+
 .notif-item.unread {
     border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
 }
