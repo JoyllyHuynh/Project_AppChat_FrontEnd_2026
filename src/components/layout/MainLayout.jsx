@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "./Sidebar";
 import ConversationList from "../../features/chat/components/ConversationList";
 import ChatWindow from "../../features/chat/components/ChatWindow";
-import { getReplyDelay, createIncomingMessage, generateAutoReply, generateIncomingContent } from "../../features/chat/services/chatMockService";
-import { currentUser, initialMessages, } from "../../services/mock/chatData";
 import { getConversationLabelData, saveConversationLabelData, generateLabelId, } from "../../features/chat/services/conversationLabelService";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
@@ -14,7 +12,7 @@ import useTheme from "../../hooks/useTheme";
 import { joinRoom, getPeopleChatMessages, getRoomChatMessages, } from "../../features/chat/services/chatSocketService";
 import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
 import { useLocation, useNavigate } from "react-router-dom";
-import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted} from "../../features/chat/services/mutedConversationService";
+import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted } from "../../features/chat/services/mutedConversationService";
 import { fetchAvatars, setAvatar } from "../../store/avatarSlice";
 import { AVATAR_ROOM, parseAvatarMessage } from "../../features/chat/services/avatarRoomService";
 import { fetchVisibility, setVisibility } from "../../store/visibilitySlice";
@@ -24,7 +22,7 @@ import { syncUnreadNotifications, markConversationNotificationsRead } from "../.
 import { fetchNotifications } from "../../features/notifications/notificationSlice";
 import useSettings from "../../features/settings/hooks/useSettings";
 import { getPinKey, loadPinnedConversations, savePinnedConversations } from "../../features/chat/services/pinnedConversationService";
-
+import { createGroupInvite, parseGroupInviteMessage } from "../../features/chat/services/groupInviteService";
 const HIDDEN_ROOMS = new Set(
     [AVATAR_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
 );
@@ -73,7 +71,7 @@ function MainLayout() {
 
     const location = useLocation();
     const navigate = useNavigate();
-    
+
     const [conversations, setConversations] = useState(() => {
         try {
             const savedConversations = localStorage.getItem(
@@ -152,8 +150,6 @@ function MainLayout() {
     const requestedRoomMembersRef = useRef(new Set());
 
     const handleNavigationRef = useRef(null);
-
-    const [messages, setMessages] = useState(initialMessages);
 
     const [labelData, setLabelData] = useState(() => ({
         owner: username,
@@ -308,6 +304,7 @@ function MainLayout() {
 
         const existingConversation = conversations.find(
             (conversation) =>
+                Number(conversation.type) === 0 &&
                 conversation.name?.trim().toLowerCase() ===
                 trimmedName.toLowerCase()
         );
@@ -493,7 +490,7 @@ function MainLayout() {
                 prev
                     .map((conversation) =>
                         String(conversation.name || "").trim().toLowerCase() ===
-                        String(conversationName || "").trim().toLowerCase()
+                            String(conversationName || "").trim().toLowerCase()
                             ? {
                                 ...conversation,
                                 lastMessage: `You: ${result.mes}`,
@@ -526,98 +523,6 @@ function MainLayout() {
                     : conv
             )
         );
-    };
-    const handleAutoReply = (conversationId, userMessage) => {
-        const conversation = conversations.find(
-            (item) => item.id === conversationId
-        );
-
-        if (!conversation) return;
-
-        const delay = getReplyDelay();
-
-        setTimeout(() => {
-            const reply = generateAutoReply({
-                conversation,
-                lastUserMessage: userMessage,
-            });
-
-            const incomingMessage = createIncomingMessage(reply);
-
-            setMessages((prev) => ({
-                ...prev,
-                [conversationId]: [
-                    ...(prev[conversationId] || []),
-                    incomingMessage,
-                ],
-            }));
-
-            setConversations((prev) => {
-                const updated = prev.map((item) =>
-                    item.id === conversationId
-                        ? {
-                            ...item,
-                            lastMessage: `${conversation.name}: ${reply.content}`,
-                            time: incomingMessage.time,
-                            timestamp: incomingMessage.sentAt,
-                            unread:
-                                activeIdRef.current === conversationId
-                                    ? 0
-                                    : item.unread + 1,
-                        }
-                        : item
-                );
-
-                return updated.sort(
-                    (a, b) => b.timestamp - a.timestamp
-                );
-            });
-        }, delay);
-    };
-
-    const handleSimulateIncoming = (conversationId) => {
-        const targetConversation = conversations.find(
-            (item) => item.id === conversationId
-        );
-
-        if (!targetConversation) return;
-
-        const senderId =
-            conversationId === 1 ? 2 : conversationId + 1;
-
-        const incomingMessage = createIncomingMessage({
-            senderId,
-            content: generateIncomingContent(),
-        });
-
-        setMessages((prev) => ({
-            ...prev,
-            [conversationId]: [
-                ...(prev[conversationId] || []),
-                incomingMessage,
-            ],
-        }));
-
-        setConversations((prev) => {
-            const updated = prev.map((item) =>
-                item.id === conversationId
-                    ? {
-                        ...item,
-                        lastMessage: `${targetConversation.name}: ${incomingMessage.content}`,
-                        time: incomingMessage.time,
-                        timestamp: incomingMessage.sentAt,
-                        unread:
-                            activeIdRef.current === conversationId
-                                ? 0
-                                : item.unread + 1,
-                    }
-                    : item
-            );
-
-            return updated.sort(
-                (a, b) => b.timestamp - a.timestamp
-            );
-        });
     };
 
     const handleCreateLabel = (name, color) => {
@@ -765,7 +670,8 @@ function MainLayout() {
                 (member) => presenceByUser[member.name] === true
             ).length;
 
-            return {...conversation, memberCount: members.length, onlineCount,
+            return {
+                ...conversation, memberCount: members.length, onlineCount,
                 membersLoaded: Array.isArray(membersByRoom?.[conversation.name]),
             };
         });
@@ -1017,7 +923,7 @@ function MainLayout() {
                         (conversation) =>
                             Number(conversation.type) === item.type &&
                             normalizeName(conversation.name) ===
-                                normalizeName(item.name)
+                            normalizeName(item.name)
                     );
 
                     const {
@@ -1051,7 +957,7 @@ function MainLayout() {
                     const hasNewerMessage =
                         existing &&
                         Number(existing.timestamp || 0) >
-                            Number(item.timestamp || 0);
+                        Number(item.timestamp || 0);
 
                     return {
                         ...conversationData,
@@ -1197,6 +1103,19 @@ function MainLayout() {
             );
 
             incomingMessages.forEach((message) => {
+
+                const invitePayload = parseGroupInviteMessage(message.mes);
+                if (invitePayload) {
+                    if (authUser?.username) {
+                        createGroupInvite({
+                            targetUsername: authUser.username,
+                            roomName: invitePayload.roomName,
+                            invitedBy: invitePayload.invitedBy || message.name,
+                        });
+                    }
+                    return;
+                }
+                
                 if (!message?.mes) return;
 
                 if (message.to === AVATAR_ROOM) {
@@ -1257,7 +1176,7 @@ function MainLayout() {
                         prev
                             .map((conversation) =>
                                 String(conversation.name || "").trim().toLowerCase() ===
-                                String(roomName || "").trim().toLowerCase()
+                                    String(roomName || "").trim().toLowerCase()
                                     ? {
                                         ...conversation,
                                         lastMessage:
@@ -1278,7 +1197,7 @@ function MainLayout() {
 
                                         lastReadAt:
                                             !isMine &&
-                                            String(activeIdRef.current) === String(conversation.id)
+                                                String(activeIdRef.current) === String(conversation.id)
                                                 ? date.getTime()
                                                 : conversation.lastReadAt,
                                     }
@@ -1307,7 +1226,7 @@ function MainLayout() {
                     prev
                         .map((conversation) =>
                             normalizeName(conversation.name) ===
-                            normalizeName(conversationName)
+                                normalizeName(conversationName)
                                 ? {
                                     ...conversation,
                                     lastMessage: isMine
@@ -1361,12 +1280,12 @@ function MainLayout() {
                 conversation={activeConversationWithPresence}
                 messages={activeMessages}
                 currentUser={{
-                    ...currentUser,
-                    id: authUser?.username || currentUser.id,
+                    id: authUser?.username,
                     username: authUser?.username,
+                    name: authUser?.fullName || authUser?.username,
+                    avatar: authUser?.avatarUrl || "",
                 }}
                 onSendMessage={handleSendMessage}
-                onSimulateIncoming={handleSimulateIncoming}
                 conversations={conversationsWithStatus}
                 onBack={handleBackToConversationList}
                 onUpdateConversationName={handleUpdateConversationName}
