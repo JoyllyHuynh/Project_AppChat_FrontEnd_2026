@@ -41,6 +41,34 @@ function getMessageMenuKey(item, dateKey, index) {
     ].join("::");
 }
 
+function isSameMessageGroup(previous, current) {
+    if (!previous || !current) return false;
+
+    const previousSender = String(previous.senderId || "")
+        .trim()
+        .toLowerCase();
+
+    const currentSender = String(current.senderId || "")
+        .trim()
+        .toLowerCase();
+
+    if (previousSender !== currentSender) return false;
+
+    const previousTime = new Date(previous.sentAt).getTime();
+    const currentTime = new Date(current.sentAt).getTime();
+
+    if (
+        Number.isNaN(previousTime) ||
+        Number.isNaN(currentTime)
+    ) {
+        return false;
+    }
+
+    const timeDifference = Math.abs(currentTime - previousTime);
+
+    return timeDifference <= 2 * 60 * 1000;
+}
+
 function formatMessageDate(timestamp) {
     const messageDate = new Date(timestamp);
     const today = new Date();
@@ -792,6 +820,19 @@ function ChatWindow({
                                 </div>
 
                                 {group.messages.map((item, index) => {
+                                    const previousMessage = group.messages[index - 1];
+                                    const nextMessage = group.messages[index + 1];
+
+                                    const isFirstInGroup = !isSameMessageGroup(
+                                        previousMessage,
+                                        item
+                                    );
+
+                                    const isLastInGroup = !isSameMessageGroup(
+                                        item,
+                                        nextMessage
+                                    );
+
                                     const messageMenuKey = getMessageMenuKey(
                                         item,
                                         dateKey,
@@ -800,44 +841,63 @@ function ChatWindow({
 
                                     const isMine =
                                         String(item.senderId).trim().toLowerCase() ===
-                                        String(currentUser.username || currentUser.id).trim().toLowerCase();
+                                        String(currentUser.username || currentUser.id)
+                                            .trim()
+                                            .toLowerCase();
+
                                     const senderAvatar = getSharedAvatar(item.senderId);
+
                                     return (
                                         <div
                                             id={`message-${item.id}`}
                                             key={messageMenuKey}
-                                            className={`message-row ${isMine ? "message-mine" : "message-theirs"
-                                                }`}
+                                            className={`message-row ${
+                                                isMine ? "message-mine" : "message-theirs"
+                                            } ${
+                                                isFirstInGroup ? "message-group-start" : "message-group-middle"
+                                            } ${
+                                                isLastInGroup ? "message-group-end" : ""
+                                            }`}
                                         >
                                             {!isMine && (
-                                                <button
-                                                    type="button"
-                                                    className="message-avatar message-avatar-fallback"
-                                                    onClick={() => handleOpenGroupMemberProfile(item.senderId)}
-                                                    title={
-                                                        Number(conversation.type) === 1
-                                                            ? `View ${item.senderId}`
-                                                            : ""
-                                                    }
-                                                    style={{
-                                                        border: "none",
-                                                        padding: 0,
-                                                        cursor: Number(conversation.type) === 1
-                                                            ? "pointer"
-                                                            : "default",
-                                                        background: "transparent",
-                                                    }}
-                                                >
-                                                    {senderAvatar ? (
-                                                        <img src={senderAvatar} alt={item.senderId} className="message-avatar-img" />
-                                                    ) : (
-                                                        item.senderId?.charAt(0).toUpperCase() || "?"
-                                                    )}
+                                                isFirstInGroup ? (
+                                                    <button
+                                                        type="button"
+                                                        className="message-avatar message-avatar-fallback"
+                                                        onClick={() =>
+                                                            handleOpenGroupMemberProfile(item.senderId)
+                                                        }
+                                                        title={
+                                                            Number(conversation.type) === 1
+                                                                ? `View ${item.senderId}`
+                                                                : ""
+                                                        }
+                                                        style={{
+                                                            border: "none",
+                                                            padding: 0,
+                                                            cursor: Number(conversation.type) === 1
+                                                                ? "pointer"
+                                                                : "default",
+                                                            background: "transparent",
+                                                        }}
+                                                    >
+                                                        {senderAvatar ? (
+                                                            <img
+                                                                src={senderAvatar}
+                                                                alt={item.senderId}
+                                                                className="message-avatar-img"
+                                                            />
+                                                        ) : (
+                                                            item.senderId?.charAt(0).toUpperCase() || "?"
+                                                        )}
 
-                                                    {presenceByUser[item.senderId] === true && (
-                                                        <span className="online-indicator"></span>
-                                                    )}
-                                                </button>
+                                                        {presenceByUser[item.senderId] === true && (
+                                                            <span className="online-indicator"></span>
+                                                        )}
+                                                    </button>
+                                                ) : (
+                                                    <div className="message-avatar-placeholder"></div>
+                                                )
                                             )}
 
                                             <div className="message-content">
@@ -847,9 +907,11 @@ function ChatWindow({
                                                     </div>
                                                 </div>
 
-                                                <span className="message-time">
-                                                    {item.time}
-                                                </span>
+                                                {isLastInGroup && (
+                                                    <span className="message-time">
+                                                        {item.time}
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <div className="message-actions"

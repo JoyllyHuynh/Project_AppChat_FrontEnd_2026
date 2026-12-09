@@ -1415,6 +1415,12 @@ textarea:focus-visible {
         padding: 10px 12px;
         font-size: 13px;
     }
+
+    .message-avatar-placeholder {
+        width: 26px;
+        min-width: 26px;
+        height: 26px;
+    }
 }
 
 .mobile-back-button {
@@ -1438,7 +1444,7 @@ textarea:focus-visible {
 .message-group {
     display: flex;
     flex-direction: column;
-    gap: 19px;
+    gap: 3px;
     width: 100%;
     min-width: 0;
 }
@@ -2079,4 +2085,20 @@ textarea:focus-visible {
     height: 7px;
     flex-shrink: 0;
     border: none;
+}
+
+.message-avatar-placeholder {
+    width: 29px;
+    min-width: 29px;
+    height: 29px;
+    flex-shrink: 0;
+}
+
+.message-row.message-group-middle,
+.message-row.message-group-end {
+    margin-top: 3px;
+}
+
+.message-row.message-group-start {
+    margin-top: 12px;
 }
