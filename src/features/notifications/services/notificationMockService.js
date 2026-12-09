@@ -34,3 +34,14 @@ export const markAllAsRead = async ({ username }) => {
     saveNotifications(username, items);
     return true;
 };
+
+export const removeNotification = async (id, { username }) => {
+    const items = (loadNotifications(username) || []).filter((n) => n.id !== id);
+    saveNotifications(username, items);
+    return id;
+};
+
+export const clearNotifications = async ({ username }) => {
+    saveNotifications(username, []);
+    return true;
+};

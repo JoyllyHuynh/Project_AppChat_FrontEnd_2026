@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { AtSign, Bell, CheckCheck, Info, Loader2, MessageSquare, RefreshCw, UserPlus } from 'lucide-react';
+import { AtSign, Bell, CheckCheck, Info, Loader2, MessageSquare, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
 import Alert from '../../../components/common/Alert';
-import { fetchNotifications, markAllAsRead, markAsRead, selectNotifications, selectUnreadCount } from '../notificationSlice';
+import { clearNotifications, fetchNotifications, markAllAsRead, markAsRead, removeNotification, selectNotifications, selectUnreadCount } from '../notificationSlice';
 import { formatRelativeTime } from '../../../utils/formatTime';
 import { useNavigate } from 'react-router-dom';
 
@@ -63,9 +63,20 @@ export default function NotificationsPage() {
                         <h1>Notifications</h1>
                         <p>{unread > 0 ? `You have ${unread} unread notification${unread > 1 ? 's' : ''}.` : 'You’re all caught up.'}</p>
                     </div>
-                    <button className="btn btn-ghost" onClick={() => dispatch(markAllAsRead())} disabled={unread === 0}>
-                        <CheckCheck size={18} /> Mark all as read
-                    </button>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                        <button className="btn btn-ghost" onClick={() => dispatch(markAllAsRead())} disabled={unread === 0}>
+                            <CheckCheck size={18} /> Mark all as read
+                        </button>
+                        <button
+                            className="btn btn-ghost"
+                            onClick={() => {
+                                if (window.confirm('Delete all notifications?')) dispatch(clearNotifications());
+                            }}
+                            disabled={items.length === 0}
+                        >
+                            <Trash2 size={18} /> Clear all
+                        </button>
+                    </div>
                 </header>
 
                 {!loadFailed && <Alert>{error}</Alert>}
@@ -109,19 +120,28 @@ export default function NotificationsPage() {
                         {visible.map((n) => {
                             const Icon = ICONS[n.type] || Bell;
                             return (
-                                <li key={n.id}>
+                                <li key={n.id} className="notif-row">
                                     <button className={`notif-item ${n.read ? '' : 'unread'}`} onClick={() => handleOpen(n)} aria-label={n.read ? n.title : `${n.title}, mark as read`}>
-                    <span className={`notif-icon ${n.type}`}>
-                      <Icon size={18} />
-                    </span>
+                                        <span className={`notif-icon ${n.type}`}>
+                                            <Icon size={18} />
+                                        </span>
                                         <span className="notif-text">
-                      <span className="notif-title">{n.title}</span>
-                      <span className="notif-body">{n.body}</span>
-                    </span>
+                                            <span className="notif-title">{n.title}</span>
+                                            <span className="notif-body">{n.body}</span>
+                                        </span>
                                         <span className="notif-meta">
-                      <span>{formatRelativeTime(n.createdAt)}</span>
+                                            <span>{formatRelativeTime(n.createdAt)}</span>
                                             {!n.read && <span className="notif-dot" />}
-                    </span>
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="notif-delete"
+                                        title="Delete notification"
+                                        aria-label="Delete notification"
+                                        onClick={() => dispatch(removeNotification(n.id))}
+                                    >
+                                        <X size={14} />
                                     </button>
                                 </li>
                             );
