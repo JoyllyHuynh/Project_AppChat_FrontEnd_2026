@@ -55,6 +55,83 @@ const parseMessageDate = (value) => {
     return null;
 };
 
+const getMessagePreview = (content) => {
+    if (typeof content !== "string") return "";
+
+    try {
+        const parsed = JSON.parse(content);
+
+        if (
+            parsed?.kind === "webchat_message" &&
+            parsed.version === 1
+        ) {
+            const text = String(parsed.text || "").trim();
+
+            const attachments = Array.isArray(parsed.attachments)
+                ? parsed.attachments
+                : [];
+
+            if (attachments.length === 0) {
+                return text;
+            }
+
+            const imageCount = attachments.filter(
+                (item) => item.resourceType === "image"
+            ).length;
+
+            const fileAttachments = attachments.filter(
+                (item) => item.resourceType !== "image"
+            );
+
+            const getFileExtension = (fileName) => {
+                const extension = String(fileName || "")
+                    .split(".")
+                    .pop()
+                    .toLowerCase();
+
+                return extension && extension !== fileName.toLowerCase()
+                    ? extension.toUpperCase()
+                    : "FILE";
+            };
+
+            const attachmentLabels = [];
+
+            if (imageCount > 0) {
+                attachmentLabels.push(
+                    imageCount === 1
+                        ? "[Image]"
+                        : `[${imageCount} images]`
+                );
+            }
+
+            if (fileAttachments.length === 1) {
+                const file = fileAttachments[0];
+                const fileName =
+                    file.name ||
+                    file.fileName ||
+                    file.originalFilename ||
+                    "Unnamed file";
+
+                const extension = getFileExtension(fileName);
+
+                attachmentLabels.push(
+                    `[${extension}] ${fileName}`
+                );
+            } else if (fileAttachments.length > 1) {
+                attachmentLabels.push(
+                    `[Files] ${fileAttachments.length} files`
+                );
+            }
+
+            return [text, ...attachmentLabels]
+                .filter(Boolean)
+                .join(" ");
+        }
+    } catch {
+    }
+
+    return content;
+};
 
 function MainLayout() {
 
@@ -493,7 +570,7 @@ function MainLayout() {
                             String(conversationName || "").trim().toLowerCase()
                             ? {
                                 ...conversation,
-                                lastMessage: `You: ${result.mes}`,
+                                lastMessage: `You: ${getMessagePreview(result.mes)}`,
                                 time: sentAt?.toLocaleTimeString("en-US", {
                                     hour: "2-digit",
                                     minute: "2-digit",
@@ -861,8 +938,9 @@ function MainLayout() {
                         messageDate || actionDate
                     )?.getTime() || 0;
 
-                    const messageContent =
-                        lastMessage?.mes || lastMessage?.content || "";
+                   const messageContent = getMessagePreview(
+                        lastMessage?.mes || lastMessage?.content || ""
+                    );
 
                     const senderName =
                         lastMessage?.name || lastMessage?.own || "";
@@ -1181,8 +1259,8 @@ function MainLayout() {
                                         ...conversation,
                                         lastMessage:
                                             isMine
-                                                ? `You: ${message.mes}`
-                                                : `${message.name || "Someone"}: ${message.mes}`,
+                                                ? `You: ${getMessagePreview(message.mes)}`
+                                                : `${message.name || "Someone"}: ${getMessagePreview(message.mes)}`,
                                         time: date.toLocaleTimeString("en-US", {
                                             hour: "2-digit",
                                             minute: "2-digit",
@@ -1230,8 +1308,8 @@ function MainLayout() {
                                 ? {
                                     ...conversation,
                                     lastMessage: isMine
-                                        ? `You: ${message.mes}`
-                                        : `${message.name}: ${message.mes}`,
+                                        ? `You: ${getMessagePreview(message.mes)}`
+                                        : `${message.name}: ${getMessagePreview(message.mes)}`,
                                     time: date.toLocaleTimeString("en-US", {
                                         hour: "2-digit",
                                         minute: "2-digit",

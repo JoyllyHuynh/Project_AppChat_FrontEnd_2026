@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, BellOff, Pin, PinOff, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X } from 'lucide-react';
+import { Bell, BellOff, Pin, PinOff, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X, Search,} from 'lucide-react';
 import '../../../styles/chat-info-panel.css';
 import { useSelector } from 'react-redux';
 
@@ -16,6 +16,20 @@ export const ChatInfoPanel = ({
   onAddMember,
   onRemoveMember,
   onRenameRoom,
+  isMessageSearchOpen = false,
+  messageSearchQuery = '',
+  messageSearchResults = [],
+  activeSearchResultIndex = 0,
+  senderOptions = [],
+  messageSenderFilter = "all",
+  onMessageSenderFilterChange,
+  messageStartDate = "",
+  messageEndDate = "",
+  onMessageDateFilterChange,
+  onClearMessageDateFilter,
+  onMessageSearchChange,
+  onNavigateSearchResult,
+  onCloseMessageSearch,
   isMuted = false,
   onToggleMute,
   isPinned = false,
@@ -34,6 +48,16 @@ export const ChatInfoPanel = ({
     setDraftName(roomName || '');
     setIsEditingName(false);
   }, [roomName]);
+
+  useEffect(() => {
+    if (!isGroup) return;
+
+    if (isMessageSearchOpen) {
+      setIsMembersOpen(false);
+    } else {
+      setIsMembersOpen(true);
+    }
+  }, [isGroup, isMessageSearchOpen]);
 
   const handleSaveName = () => {
     const trimmed = draftName.trim();
@@ -89,10 +113,208 @@ export const ChatInfoPanel = ({
     return aOnline - bOnline;
   });
 
+  const messageSearchPanel = isMessageSearchOpen && (
+    <div className="chat-info-search">
+      <div className="chat-info-search-header">
+        <Search size={17} />
+
+        <input
+          type="text"
+          placeholder="Search messages..."
+          value={messageSearchQuery}
+          onChange={(e) => onMessageSearchChange?.(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && messageSearchResults.length > 0) {
+              onNavigateSearchResult?.(activeSearchResultIndex);
+            }
+
+            if (e.key === 'Escape') {
+              onCloseMessageSearch?.();
+            }
+          }}
+          autoFocus
+        />
+
+        <button
+          type="button"
+          title="Previous result"
+          disabled={messageSearchResults.length === 0}
+          onClick={() =>
+            onNavigateSearchResult?.(
+              (activeSearchResultIndex - 1 + messageSearchResults.length) %
+                messageSearchResults.length
+            )
+          }
+        >
+          <ChevronUp size={17} />
+        </button>
+
+        <button
+          type="button"
+          title="Next result"
+          disabled={messageSearchResults.length === 0}
+          onClick={() =>
+            onNavigateSearchResult?.(
+              (activeSearchResultIndex + 1) % messageSearchResults.length
+            )
+          }
+        >
+          <ChevronDown size={17} />
+        </button>
+
+        <button
+          type="button"
+          title="Close search"
+          onClick={onCloseMessageSearch}
+        >
+          <X size={17} />
+        </button>
+      </div>
+
+      <div className="chat-info-search-filters">
+        <div className="chat-info-search-filter">
+            <label htmlFor="message-sender-filter">
+                Sender
+            </label>
+
+            <select
+                id="message-sender-filter"
+                value={messageSenderFilter}
+                onChange={(e) =>
+                    onMessageSenderFilterChange?.(e.target.value)
+                }
+            >
+                {senderOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+        </div>
+
+        <div className="chat-info-search-date-filter">
+            <label>Send Date</label>
+
+            <div className="chat-info-search-date-fields">
+                <div className="chat-info-search-date-field">
+                    <span>From Date</span>
+                    <input
+                        type="date"
+                        value={messageStartDate}
+                        max={messageEndDate || undefined}
+                        onChange={(e) =>
+                            onMessageDateFilterChange?.("start", e.target.value)
+                        }
+                    />
+                </div>
+
+                <div className="chat-info-search-date-field">
+                    <span>To Date</span>
+                    <input
+                        type="date"
+                        value={messageEndDate}
+                        min={messageStartDate || undefined}
+                        onChange={(e) =>
+                            onMessageDateFilterChange?.("end", e.target.value)
+                        }
+                    />
+                </div>
+            </div>
+
+            <button
+                type="button"
+                className="chat-info-search-date-clear"
+                disabled={!messageStartDate && !messageEndDate}
+                onClick={onClearMessageDateFilter}
+            >
+                Clear date filters
+            </button>
+        </div>
+      </div>
+
+      <div className="chat-info-search-count">
+        {messageSearchQuery.trim()
+          ? messageSearchResults.length > 0
+            ? `${activeSearchResultIndex + 1}/${messageSearchResults.length} results`
+            : '0 results'
+          : 'Enter a keyword to search'}
+      </div>
+
+      {messageSearchQuery.trim() && (
+        <div className="chat-info-search-results">
+          {messageSearchResults.length > 0 ? (
+            messageSearchResults.map((item, index) => (
+              <button
+                type="button"
+                key={item.id ?? index}
+                className={`chat-info-search-result ${
+                  index === activeSearchResultIndex ? 'selected' : ''
+                }`}
+                onClick={() => onNavigateSearchResult?.(index)}
+              >
+                <span className="chat-info-search-sender">
+                  {item.senderId}
+                </span>
+
+                <span className="chat-info-search-content">
+                  {item.searchPreview}
+                </span>
+
+                <span className="chat-info-search-time">
+                  {item.searchTime}
+                </span>
+              </button>
+            ))
+          ) : (
+            <div className="chat-info-search-empty">
+              No messages found
+            </div>
+          )}
+        </div>
+      )}
+
+      {!messageSearchQuery.trim() && (
+        <div className="chat-info-search-empty-state">
+          <Search size={64} strokeWidth={1.4} />
+
+          <h3>Search Messages</h3>
+
+          <p>
+            Enter a keyword to start searching
+            messages and files in the conversation.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="chat-info-panel">
-      <div className="chat-info-header">{isGroup ? 'Group info' : 'Conversation info'}</div>
+      <div className="chat-info-header">
+        {isMessageSearchOpen ? (
+          <>
+            <span>Search in conversation</span>
 
+            <button
+              type="button"
+              className="chat-info-search-close"
+              title="Close search"
+              onClick={onCloseMessageSearch}
+            >
+              <X size={20} />
+            </button>
+          </>
+        ) : (
+          isGroup ? 'Group info' : 'Conversation info'
+        )}
+      </div>
+
+      {isMessageSearchOpen ? (
+        <div className="chat-info-search-view">
+          {messageSearchPanel}
+        </div>
+      ) : (
+        <>
       <div className="chat-info-main">
         {isGroup ? (
           <div className="chat-info-avatar-group">
@@ -206,7 +428,7 @@ export const ChatInfoPanel = ({
               {members.length === 0 ? (
                 <p style={{ fontSize: '12px', color: '#6b7280', padding: '4px 0' }}>No members yet.</p>
               ) : (
-                members.map((member, index) => {
+                sortedMembers.map((member, index) => {
                   const memberName = member.name || member;
                   const memberStatus = getMemberStatus(member);
                   const isOnline = memberStatus === 'online';
@@ -249,7 +471,9 @@ export const ChatInfoPanel = ({
           )}
         </div>
       )}
-    </div>
+    </>
+    )}
+  </div>
   );
 };
 

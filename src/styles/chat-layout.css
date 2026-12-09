@@ -725,6 +725,14 @@ textarea:focus-visible {
     object-fit: cover;
 }
 
+.message-row .message-avatar {
+    align-self: flex-start;
+}
+
+.message-row .message-avatar-placeholder {
+    align-self: flex-start;
+}
+
 .message-avatar-img {
     width: 100%;
     height: 100%;
@@ -758,17 +766,13 @@ textarea:focus-visible {
 
 .message-bubble {
     width: fit-content;
-    min-width: 80px;
+    min-width: 0;
     max-width: 100%;
-
     box-sizing: border-box;
-
-    padding: 11px 15px;
+    padding: 10px 12px;
     border-radius: 12px;
-
     font-size: 13px;
     line-height: 1.6;
-
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
@@ -1857,87 +1861,12 @@ textarea:focus-visible {
 .attachment-preview-list {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    padding: 12px 16px;
-    max-height: 180px;
+    gap: 12px;
+    padding: 14px 18px;
+    max-height: 210px;
     overflow-y: auto;
-    border-bottom: 1px solid var(--border-color, #2b3442);
-}
-
-.attachment-preview-item {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 220px;
-    min-width: 0;
-    padding: 9px;
-    background: var(--surface-secondary, #202a38);
-    border: 1px solid var(--border-color, #344054);
-    border-radius: 10px;
-}
-
-.attachment-preview-image,
-.attachment-preview-icon {
-    flex-shrink: 0;
-    width: 46px;
-    height: 46px;
-    border-radius: 7px;
-}
-
-.attachment-preview-image {
-    object-fit: cover;
-}
-
-.attachment-preview-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #8ab4f8;
-    background: #29384d;
-}
-
-.attachment-preview-info {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-    gap: 4px;
-}
-
-.attachment-preview-name {
-    overflow: hidden;
-    color: #e5e7eb;
-    font-size: 12px;
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.attachment-preview-size {
-    color: #9ca3af;
-    font-size: 11px;
-}
-
-.attachment-remove-button {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 23px;
-    height: 23px;
-    padding: 0;
-    color: #d1d5db;
-    background: #374151;
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-    font-size: 17px;
-}
-
-.attachment-remove-button:hover {
-    color: #fff;
-    background: #dc2626;
+    background: var(--color-chat);
+    border-bottom: 1px solid var(--color-border);
 }
 
 .attachment-preview-header {
@@ -1945,14 +1874,14 @@ textarea:focus-visible {
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 .attachment-preview-heading {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #e5e7eb;
+    color: var(--color-text);
     font-size: 13px;
     font-weight: 600;
 }
@@ -1961,8 +1890,8 @@ textarea:focus-visible {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 21px;
-    height: 21px;
+    min-width: 22px;
+    height: 22px;
     padding: 0 6px;
     color: #bfdbfe;
     background: #1e40af;
@@ -1971,7 +1900,7 @@ textarea:focus-visible {
 }
 
 .attachment-clear-button {
-    padding: 5px 9px;
+    padding: 6px 10px;
     color: #f87171;
     background: transparent;
     border: none;
@@ -1991,11 +1920,100 @@ textarea:focus-visible {
     width: 100%;
 }
 
-.attachment-notice {
-    margin: 0;
-    padding: 0 16px 9px;
-    color: #f59e0b;
+.attachment-preview-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 230px;
+    min-width: 0;
+    padding: 10px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.attachment-preview-item:hover {
+    border-color: var(--color-primary);
+    background: var(--color-surface-hover);
+}
+
+.attachment-preview-image,
+.attachment-preview-icon {
+    flex-shrink: 0;
+    width: 58px;
+    height: 58px;
+    border-radius: 9px;
+}
+
+.attachment-preview-image {
+    display: block;
+    object-fit: cover;
+    background: var(--color-chat);
+}
+
+.attachment-preview-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #8ab4f8;
+    background: #29384d;
+}
+
+.attachment-preview-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: 5px;
+}
+
+.attachment-preview-name {
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: 12px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.attachment-preview-size {
+    color: var(--color-text-secondary);
     font-size: 11px;
+}
+
+.attachment-remove-button {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 25px;
+    height: 25px;
+    padding: 0;
+    color: var(--color-text-secondary);
+    background: var(--color-border);
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 17px;
+    transition: all 0.2s;
+}
+
+.attachment-remove-button:hover {
+    color: #fff;
+    background: #dc2626;
+}
+
+@media (max-width: 600px) {
+    .attachment-preview-item {
+        width: 100%;
+    }
+
+    .attachment-preview-list {
+        max-height: 180px;
+        padding: 10px 12px;
+    }
 }
 
 .file-icon-pdf {
@@ -2211,18 +2229,223 @@ textarea:focus-visible {
     font-size: 12px;
 }
 
-.message-row.message-search-highlight .message-bubble {
-    outline: 3px solid #f59e0b;
-    outline-offset: 3px;
-    animation: search-message-highlight 1s ease-in-out;
+.message-row.message-search-highlight {
+    background: transparent !important;
+    box-shadow: none !important;
 }
 
-@keyframes search-message-highlight {
+.message-row.message-search-highlight .message-bubble {
+    animation: search-bubble-highlight 2.2s ease-in-out;
+}
+
+.message-row.message-search-highlight .message-bubble {
+    position: relative;
+    z-index: 1;
+}
+
+@keyframes search-bubble-highlight {
     0%, 100% {
-        filter: brightness(1);
+        background: var(--color-message-sent);
+        box-shadow: none;
     }
 
-    50% {
-        filter: brightness(1.3);
+    15%, 65% {
+        background: #facc15;
+        box-shadow:
+            0 0 0 3px rgba(250, 204, 21, 0.3),
+            0 0 25px rgba(250, 204, 21, 0.8);
     }
+}
+
+.message-row.message-search-highlight.message-theirs .message-bubble {
+    animation-name: search-received-highlight;
+}
+
+@keyframes search-received-highlight {
+    0%, 100% {
+        background: var(--color-message-received);
+        box-shadow: none;
+    }
+
+    15%, 65% {
+        background: #facc15;
+        box-shadow:
+            0 0 0 3px rgba(250, 204, 21, 0.3),
+            0 0 25px rgba(250, 204, 21, 0.8);
+    }
+}
+
+.message-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin-top: 8px;
+}
+
+.message-attachments {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.message-image-link {
+    display: block;
+    max-width: 300px;
+    overflow: hidden;
+    border-radius: 10px;
+}
+
+.message-image {
+    display: block;
+    width: 100%;
+    max-height: 320px;
+    object-fit: contain;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.message-image-link:hover {
+    opacity: 0.92;
+}
+
+.message-bubble:has(.message-attachments):has(.message-text:empty) {
+    padding: 4px;
+}
+
+.message-bubble-with-image {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    min-width: 0 !important;
+    border-radius: 0 !important;
+}
+
+.message-bubble-with-image .message-attachments {
+    margin-top: 0;
+}
+
+.message-bubble-with-image .message-text {
+    margin-top: 8px;
+}
+
+.message-content-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: fit-content;
+    max-width: 100%;
+}
+
+.message-mine .message-content-wrapper {
+    align-items: flex-end;
+}
+
+.message-theirs .message-content-wrapper {
+    align-items: flex-start;
+}
+
+.message-content-wrapper .message-attachments {
+    margin-top: 0;
+}
+
+.message-content-wrapper .message-image-link {
+    display: block;
+}
+
+.message-file-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 300px;
+    max-width: 100%;
+    padding: 12px;
+    box-sizing: border-box;
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    border-radius: 12px;
+    background: rgba(128, 128, 128, 0.08);
+}
+
+.message-file-icon {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: rgba(128, 128, 128, 0.15);
+    font-size: 25px;
+}
+
+.message-file-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.message-file-name {
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.message-file-meta {
+    margin-top: 4px;
+    font-size: 11px;
+    opacity: 0.65;
+}
+
+.message-file-action {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--tech-primary, #3985ed);
+}
+
+.message-file-action:hover {
+    text-decoration: underline;
+}
+
+.message-search-text-highlight {
+    background: #fbbf24;
+    color: #172033;
+    border-radius: 3px;
+    padding: 0 2px;
+    font-weight: 700;
+}
+
+.message-file-icon svg {
+    display: block;
+    width: 23px;
+    height: 23px;
+    stroke-width: 1.8;
+}
+
+.file-icon-pdf {
+    color: #e05252;
+}
+
+.file-icon-word {
+    color: #3985d6;
+}
+
+.file-icon-excel {
+    color: #279b68;
+}
+
+.file-icon-powerpoint {
+    color: #d98242;
+}
+
+.file-icon-text {
+    color: var(--color-text-secondary);
+}
+
+.file-icon-archive {
+    color: #a17acb;
+}
+
+.file-icon-default {
+    color: var(--color-text-secondary);
 }
