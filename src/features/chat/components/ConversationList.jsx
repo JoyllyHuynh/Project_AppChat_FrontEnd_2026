@@ -7,6 +7,7 @@ import {
     Trash2,
     X,
     Users,
+    Pin,
 } from "lucide-react";
 import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -143,24 +144,22 @@ function ConversationList({
     String(value || "").trim().toLocaleLowerCase("vi");
 
     const handleDeleteLabel = (label) => {
-            const confirmed = window.confirm(
-                `Are you sure you want to delete the label "${label.name}"?`
-            );
+        const confirmed = window.confirm(
+            `Are you sure you want to delete the label "${label.name}"?`
+        );
 
-            if (!confirmed) return;
+        if (!confirmed) return;
 
-            onDeleteLabel(label.id);
+        onDeleteLabel(label.id);
 
-            if (editingLabel?.id === label.id) {
-                handleCancelForm();
-            }
-        };
+        if (editingLabel?.id === label.id) {
+            handleCancelForm();
+        }
+    };
 
-        const handleServerSearch = async () => {
+    const handleServerSearch = async () => {
         const trimmedKeyword = keyword.trim();
-
         if (!trimmedKeyword) return;
-
         setShowSearchResults(false);
 
         const existing = conversations.find(
@@ -444,11 +443,11 @@ function ConversationList({
                                             <div className="conversation-top">
                                                 <div className="conversation-name-wrapper">
                                                     <h4>{conversation.customName || conversation.name}</h4>
-
+                                                    {conversation.pinned && (<Pin size={13} className="conversation-pin-icon" />)}
                                                     {Number(conversation.type) === 1 && (
                                                         <span className="group-chat-badge">
                                                             <Users size={12} />
-                                                            Group
+                                                                Group
                                                         </span>
                                                     )}
                                                 </div>
