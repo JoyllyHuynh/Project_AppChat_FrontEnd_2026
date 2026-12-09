@@ -1,5 +1,12 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import { Users, Check, X } from "lucide-react";
+import { joinRoom } from "../../chat/services/chatSocketService";
+import {
+    loadGroupInvites,
+    removeGroupInvite,
+} from "../../chat/services/groupInviteService";
 import "../../../styles/group-invites.css";
 
 function formatInviteTime(isoString) {
@@ -16,17 +23,69 @@ function formatInviteTime(isoString) {
 }
 
 function GroupInvites() {
-    const [invites, setInvites] = useState([]);
-    const [processingId, setProcessingId] = useState(null);
+    const authUser = useSelector((state) => state.auth.user);
+    const navigate = useNavigate();
+    const username = authUser?.username || "";
 
-    const handleAccept = (invite) => {
+    const [invites, setInvites] = useState(() => loadGroupInvites(username));
+    const [processingId, setProcessingId] = useState(null);
+    const [errorMessage, setErrorMessage] = useState("");
+
+    const refreshInvites = useCallback(() => {
+        setInvites(loadGroupInvites(username));
+    }, [username]);
+
+    useEffect(() => {
+        refreshInvites();
+    }, [refreshInvites]);
+
+    useEffect(() => {
+        const handleStorageChange = (event) => {
+            if (!event.key || event.key.includes("webchat_group_invites_")) {
+                refreshInvites();
+            }
+        };
+
+        window.addEventListener("storage", handleStorageChange);
+        window.addEventListener("focus", refreshInvites);
+
+        return () => {
+            window.removeEventListener("storage", handleStorageChange);
+            window.removeEventListener("focus", refreshInvites);
+        };
+    }, [refreshInvites]);
+
+    const handleAccept = async (invite) => {
+        if (!invite?.roomName) return;
+
+        setErrorMessage("");
         setProcessingId(invite.id);
-        setInvites((prev) => prev.filter((item) => item.id !== invite.id));
-        setProcessingId(null);
+
+        try {
+            await joinRoom(invite.roomName);
+            const nextList = removeGroupInvite(username, invite.id);
+            setInvites(nextList);
+
+            navigate("/chat", {
+                state: {
+                    selectedConversationName: invite.roomName,
+                    type: 1,
+                },
+            });
+        } catch (error) {
+            console.error("[GROUP INVITE] Cannot join room:", error);
+            setErrorMessage(
+                error?.message || `Cannot join room "${invite.roomName}".`
+            );
+        } finally {
+            setProcessingId(null);
+        }
     };
 
     const handleDecline = (inviteId) => {
-        setInvites((prev) => prev.filter((item) => item.id !== inviteId));
+        setErrorMessage("");
+        const nextList = removeGroupInvite(username, inviteId);
+        setInvites(nextList);
     };
 
     return (
@@ -39,6 +98,21 @@ function GroupInvites() {
                     )}
                 </h2>
             </div>
+
+            {errorMessage && (
+                <div
+                    style={{
+                        marginBottom: "16px",
+                        padding: "10px 14px",
+                        borderRadius: "8px",
+                        backgroundColor: "rgba(239, 68, 68, 0.14)",
+                        color: "#ef4444",
+                        fontSize: "13.5px",
+                    }}
+                >
+                    {errorMessage}
+                </div>
+            )}
 
             {invites.length === 0 ? (
                 <div className="group-invites-empty">
@@ -60,7 +134,7 @@ function GroupInvites() {
                                             {invite.roomName}
                                         </h3>
                                         <p className="group-invite-meta">
-                                            Invited by <strong>{invite.invitedBy}</strong>
+                                            Invited by <strong>{invite.invitedBy || "Unknown"}</strong>
                                         </p>
                                         {invite.createdAt && (
                                             <span className="group-invite-time">
@@ -78,7 +152,7 @@ function GroupInvites() {
                                         onClick={() => handleAccept(invite)}
                                     >
                                         <Check size={16} />
-                                        Accept
+                                        {isBusy ? "Joining..." : "Accept"}
                                     </button>
 
                                     <button
