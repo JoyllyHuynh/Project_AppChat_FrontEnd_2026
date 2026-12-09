@@ -308,6 +308,7 @@ function MainLayout() {
 
         const existingConversation = conversations.find(
             (conversation) =>
+                Number(conversation.type) === 0 &&
                 conversation.name?.trim().toLowerCase() ===
                 trimmedName.toLowerCase()
         );
