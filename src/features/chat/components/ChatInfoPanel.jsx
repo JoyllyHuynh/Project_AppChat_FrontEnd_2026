@@ -72,6 +72,8 @@ export const ChatInfoPanel = ({
     for (const [key, val] of Object.entries(presenceByUser || {})) {
       const normalizedKey = String(key || '').trim().toLowerCase();
       if (candidates.includes(normalizedKey)) {
+        if (val === true) return 'online';
+        if (val === false) return 'offline';
         const rawStatus = typeof val === 'string' ? val : val?.status;
         if (rawStatus === 'online' || val?.online === true) return 'online';
         if (rawStatus === 'offline' || val?.online === false) return 'offline';
@@ -164,10 +166,10 @@ export const ChatInfoPanel = ({
             <span>{isMuted ? 'Unmute' : 'Mute'}</span>
           </button>
           <button
-              type="button"
-              className={`chat-action-btn-item ${isPinned ? 'active' : ''}`}
-              title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
-              onClick={onTogglePin}
+            type="button"
+            className={`chat-action-btn-item ${isPinned ? 'active' : ''}`}
+            title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+            onClick={onTogglePin}
           >
             <div className="chat-action-icon">
               {isPinned ? <PinOff size={18} /> : <Pin size={18} />}
@@ -214,13 +216,13 @@ export const ChatInfoPanel = ({
                       <div className="member-info">
                         <div className="member-avatar-wrap">
                           <img
-                              src={
-                                  avatarByUser[String(memberName).trim().toLowerCase()] ||
-                                  member.avatar ||
-                                  `https://i.pravatar.cc/150?u=${encodeURIComponent(memberName)}`
-                              }
-                              alt="avatar"
-                              className="member-avatar"
+                            src={
+                              avatarByUser[String(memberName).trim().toLowerCase()] ||
+                              member.avatar ||
+                              `https://i.pravatar.cc/150?u=${encodeURIComponent(memberName)}`
+                            }
+                            alt="avatar"
+                            className="member-avatar"
                           />
                           <span className={`member-status-dot ${isOnline ? 'online' : 'offline'}`} />
                         </div>

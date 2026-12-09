@@ -6,6 +6,8 @@ import UserProfilePanel from "../../user/components/UserProfilePanel";
 import AddMemberModal from "./AddMemberModal";
 import { isConversationMuted } from "../services/mutedConversationService";
 import { isConversationPinned } from "../services/pinnedConversationService";
+import { send } from "../../../services/api/socketClient";
+import { createGroupInvite, encodeGroupInviteMessage, } from "../services/groupInviteService";
 import {
     ArrowLeft,
     Phone,
@@ -986,7 +988,7 @@ function ChatWindow({
                                     const isMine =
                                         String(item.senderId).trim().toLowerCase() ===
                                         String(currentUser.username || currentUser.id).trim().toLowerCase();
-                                        const senderAvatar = getSharedAvatar(item.senderId);
+                                    const senderAvatar = getSharedAvatar(item.senderId);
                                     return (
                                         <div
                                             id={`message-${item.id}`}
@@ -1386,10 +1388,38 @@ function ChatWindow({
             <AddMemberModal
                 isOpen={isAddMemberOpen}
                 onClose={() => setIsAddMemberOpen(false)}
-                existingMembers={roomMembers.map(m => m.name || m)}
-                onAddMembers={(newMemberIds) => {
-                    const addedMembersFormatted = newMemberIds.map(id => ({ name: id, avatar: '' }));
-                    setGroupMembers(prev => [...prev, ...addedMembersFormatted]);
+                existingMembers={roomMembers.map((m) => m.name || m)}
+                onAddMembers={async (selectedMemberNames) => {
+                    const roomName = conversation?.name;
+                    const invitedBy = currentUser?.username || currentUser?.id || "";
+                    const targets = Array.isArray(selectedMemberNames)
+                        ? selectedMemberNames
+                            .map((name) => String(name || "").trim())
+                            .filter(Boolean)
+                        : [];
+
+                    if (!roomName || targets.length === 0) return;
+
+                    for (const targetName of targets) {
+                        createGroupInvite({
+                            targetUsername: targetName,
+                            roomName,
+                            invitedBy,
+                        });
+
+                        try {
+                            await send("SEND_CHAT", {
+                                type: "people",
+                                to: targetName,
+                                mes: encodeGroupInviteMessage({ roomName, invitedBy }),
+                            });
+                        } catch (err) {
+                            console.warn("[GROUP INVITE] Cannot send socket invite:", err);
+                        }
+                    }
+
+                    setIsAddMemberOpen(false);
+                    alert(`Đã gửi lời mời vào nhóm "${roomName}" tới ${targets.length} thành viên.`);
                 }}
             />
 
