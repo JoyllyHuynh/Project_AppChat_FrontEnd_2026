@@ -792,6 +792,7 @@ function MainLayout() {
                 ? messagesByRoom[activeConversation.name] || []
                 : messagesByUser[activeConversation.name] || []
         )
+            .filter((message) => !parseGroupInviteMessage(message.mes))
             .map((message) => {
                 const date =
                     parseMessageDate(message.createAt) ||
@@ -906,6 +907,20 @@ function MainLayout() {
                             error
                         );
                     }
+                    messages = messages.filter((msg) => {
+                        const invite = parseGroupInviteMessage(msg?.mes);
+                        if (!invite) return true;
+
+                        const sender = normalizeName(msg?.name || msg?.own);
+                        if (sender && sender !== currentUsername && authUser?.username) {
+                            createGroupInvite({
+                                targetUsername: authUser.username,
+                                roomName: invite.roomName,
+                                invitedBy: invite.invitedBy || msg.name,
+                            });
+                        }
+                        return false;
+                    });
                     const lastMessage = messages.reduce((latest, message) => {
                         const currentDate = parseMessageDate(
                             message.createAt || message.createTime
@@ -938,7 +953,7 @@ function MainLayout() {
                         messageDate || actionDate
                     )?.getTime() || 0;
 
-                   const messageContent = getMessagePreview(
+                    const messageContent = getMessagePreview(
                         lastMessage?.mes || lastMessage?.content || ""
                     );
 
@@ -1184,7 +1199,9 @@ function MainLayout() {
 
                 const invitePayload = parseGroupInviteMessage(message.mes);
                 if (invitePayload) {
-                    if (authUser?.username) {
+                    const me = String(authUser?.username || "").trim().toLowerCase();
+                    const target = String(invitePayload.targetUsername || "").trim().toLowerCase();
+                    if (me && (!target || target === me)) {
                         createGroupInvite({
                             targetUsername: authUser.username,
                             roomName: invitePayload.roomName,
@@ -1193,7 +1210,7 @@ function MainLayout() {
                     }
                     return;
                 }
-                
+
                 if (!message?.mes) return;
 
                 if (message.to === AVATAR_ROOM) {

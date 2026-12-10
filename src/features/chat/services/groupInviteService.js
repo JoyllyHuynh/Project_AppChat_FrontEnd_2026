@@ -76,10 +76,11 @@ export const removeGroupInvite = (username, inviteId) => {
     return nextInvites;
 };
 
-export const encodeGroupInviteMessage = ({ roomName, invitedBy }) =>
+export const encodeGroupInviteMessage = ({ roomName, invitedBy, targetUsername }) =>
     `${GROUP_INVITE_MARKER}${JSON.stringify({
         roomName: String(roomName || "").trim(),
         invitedBy: String(invitedBy || "").trim(),
+        targetUsername: normalizeUsername(targetUsername),
         sentAt: new Date().toISOString(),
     })}`;
 
@@ -94,6 +95,7 @@ export const parseGroupInviteMessage = (rawContent) => {
         return {
             roomName: String(parsed.roomName).trim(),
             invitedBy: String(parsed.invitedBy || "").trim(),
+            targetUsername: normalizeUsername(parsed.targetUsername),
         };
     } catch {
         return null;
