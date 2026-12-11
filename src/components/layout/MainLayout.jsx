@@ -9,7 +9,7 @@ import { checkUserExist } from "../../features/user/services/userSocketService";
 import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
-import { joinRoom, getPeopleChatMessages, getRoomChatMessages, } from "../../features/chat/services/chatSocketService";
+import { joinRoom, getPeopleChatMessages, getRoomChatMessages, outRoom } from "../../features/chat/services/chatSocketService";
 import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
 import { useLocation, useNavigate } from "react-router-dom";
 import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted } from "../../features/chat/services/mutedConversationService";
@@ -204,6 +204,57 @@ function MainLayout() {
                 ? prev.filter((item) => item !== key)
                 : [...prev, key]
         );
+    };
+
+    const handleLeaveRoom = async (roomName) => {
+        const trimmedName = String(roomName || "").trim();
+        if (!trimmedName) return;
+
+        try {
+            const response = await outRoom(trimmedName);
+
+            const normalizedTarget = trimmedName.toLowerCase();
+
+            setConversations((prev) => {
+                const next = prev.filter(
+                    (conv) =>
+                        !(
+                            Number(conv.type) === 1 &&
+                            String(conv.name || "").trim().toLowerCase() ===
+                            normalizedTarget
+                        )
+                );
+
+                const removedActive = prev.some(
+                    (conv) =>
+                        String(conv.id) === String(activeIdRef.current) &&
+                        Number(conv.type) === 1 &&
+                        String(conv.name || "").trim().toLowerCase() ===
+                        normalizedTarget
+                );
+
+                if (removedActive) {
+                    activeIdRef.current = null;
+                    setActiveId(null);
+                }
+
+                return next;
+            });
+
+            requestedRoomMembersRef.current.delete(trimmedName);
+
+            alert(
+                response?.mes ||
+                response?.data?.mes ||
+                "You left the room successfully!"
+            );
+        } catch (error) {
+            console.error("[OUT_ROOM] Failed:", error);
+            alert(
+                error?.message ||
+                "Room not found, or you are not a member (or you are the room owner)"
+            );
+        }
     };
 
     const [pinnedConversations, setPinnedConversations] = useState(() =>
@@ -829,6 +880,7 @@ function MainLayout() {
         messagesByUser,
         messagesByRoom,
         membersByRoom,
+        ownerByRoom,
         loadingByUser,
         loadingByRoom,
         errorByUser,
@@ -858,17 +910,23 @@ function MainLayout() {
             }
 
             const members = membersByRoom?.[conversation.name] || [];
+            const roomOwner =
+                ownerByRoom?.[conversation.name] ||
+                (members.length === 1 ? members[0]?.name || "" : "");
 
             const onlineCount = members.filter(
                 (member) => presenceByUser[member.name] === true
             ).length;
 
             return {
-                ...conversation, memberCount: members.length, onlineCount,
+                ...conversation,
+                owner: roomOwner,
+                memberCount: members.length,
+                onlineCount,
                 membersLoaded: Array.isArray(membersByRoom?.[conversation.name]),
             };
         });
-    }, [conversationsWithStatus, membersByRoom, presenceByUser, avatarByUser]);
+    }, [conversationsWithStatus, membersByRoom, ownerByRoom, presenceByUser, avatarByUser]);
 
     const orderedConversations = useMemo(() => {
         const withPin = conversationsWithGroupPresence.map((conversation) => ({
@@ -1510,6 +1568,7 @@ function MainLayout() {
                 onToggleMuteConversation={handleToggleMuteConversation}
                 pinnedConversations={pinnedConversations}
                 onTogglePinConversation={handleTogglePinConversation}
+                onLeaveRoom={handleLeaveRoom}
             />
 
         </div>

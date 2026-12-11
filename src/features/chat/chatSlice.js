@@ -1,7 +1,7 @@
 
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 
-import {getPeopleChatMessages, sendPeopleChatMessage,getRoomChatMessages, getRoomMembers, sendRoomChatMessage as sendRoomChatMessageService,} from "./services/chatSocketService";
+import { getPeopleChatMessages, sendPeopleChatMessage, getRoomChatMessages, getRoomMembers, sendRoomChatMessage as sendRoomChatMessageService, } from "./services/chatSocketService";
 
 const parseMessageDate = (value) => {
     if (value == null) return null;
@@ -158,6 +158,7 @@ export const fetchRoomChatMessages = createAsyncThunk(
                 name,
                 messages: result.messages,
                 members: result.members,
+                owner: result.owner,
                 page,
             };
         } catch (error) {
@@ -174,11 +175,12 @@ export const fetchRoomMembers = createAsyncThunk(
     "chat/fetchRoomMembers",
     async ({ name }, { rejectWithValue }) => {
         try {
-            const members = await getRoomMembers(name);
+            const { members, owner } = await getRoomMembers(name);
 
             return {
                 name,
                 members,
+                owner,
             };
         } catch (error) {
             return rejectWithValue({
@@ -258,6 +260,7 @@ const chatSlice = createSlice({
         sendRoomError: null,
         sending: false,
         sendError: null,
+        ownerByRoom: {},
     },
 
     reducers: {
@@ -358,7 +361,7 @@ const chatSlice = createSlice({
             })
 
             .addCase(fetchRoomChatMessages.fulfilled, (state, action) => {
-                const { name, messages, members } = action.payload;
+                const { name, messages, members, owner } = action.payload;
 
                 state.loadingByRoom[name] = false;
 
@@ -369,6 +372,10 @@ const chatSlice = createSlice({
 
                 if (Array.isArray(members)) {
                     state.membersByRoom[name] = members;
+                }
+
+                if (owner) {
+                    state.ownerByRoom[name] = owner;
                 }
 
                 state.errorByRoom[name] = null;
@@ -385,10 +392,14 @@ const chatSlice = createSlice({
             })
 
             .addCase(fetchRoomMembers.fulfilled, (state, action) => {
-                const { name, members } = action.payload;
+                const { name, members, owner } = action.payload;
 
                 state.membersByRoom[name] = members;
+                if (owner) {
+                    state.ownerByRoom[name] = owner;
+                }
             })
+
             .addCase(fetchRoomMembers.rejected, (state, action) => {
                 console.error(
                     `[Redux] Cannot load members of ${action.payload?.name}:`,

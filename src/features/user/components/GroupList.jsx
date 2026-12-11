@@ -154,7 +154,7 @@ export const GroupList = () => {
         <div className="group-search-box">
           <input
             type="text"
-            placeholder="Tìm nhóm..."
+            placeholder="Search Groups..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="group-search-input"

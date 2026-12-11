@@ -26,7 +26,8 @@ import {
     FileSpreadsheet,
     Presentation,
     FileArchive,
-    File
+    File,
+    LogOut
 } from "lucide-react";
 
 function getDateKey(timestamp) {
@@ -313,7 +314,8 @@ function ChatWindow({
     mutedConversations = [],
     onToggleMuteConversation,
     pinnedConversations = [],
-    onTogglePinConversation
+    onTogglePinConversation,
+    onLeaveRoom,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
@@ -1653,6 +1655,7 @@ function ChatWindow({
                         status={conversation.status}
                         members={roomMembers}
                         presenceByUser={presenceByUser}
+                        roomOwner={conversation.owner || ""}
                         currentUsername={currentUser?.username || currentUser?.id}
                         isMessageSearchOpen={isMessageSearchOpen}
                         messageSearchQuery={messageSearchQuery}
@@ -1682,6 +1685,12 @@ function ChatWindow({
                                 onUpdateConversationName(roomId, newName);
                             }
                         }}
+                        onLeaveRoom={() => {
+                            const targetRoomName = conversation?.name;
+                            if (targetRoomName && typeof onLeaveRoom === "function") {
+                                onLeaveRoom(targetRoomName);
+                            }
+                        }}
                     />
                 )}
 
@@ -1699,6 +1708,13 @@ function ChatWindow({
                 onClose={() => setIsAddMemberOpen(false)}
                 existingMembers={roomMembers.map((m) => m.name || m)}
                 roomName={conversation?.name || ""}
+                roomOwner={
+                    conversation?.owner ||
+                    conversation?.ownerName ||
+                    conversation?.createdBy ||
+                    conversation?.creator ||
+                    ""
+                }
                 onAddMembers={async (selectedMemberNames) => {
                     const roomName = conversation?.name;
                     const invitedBy = currentUser?.username || currentUser?.id || "";
