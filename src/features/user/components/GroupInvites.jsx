@@ -48,37 +48,43 @@ function GroupInvites() {
 
         window.addEventListener("storage", handleStorageChange);
         window.addEventListener("focus", refreshInvites);
+        window.addEventListener("group-invites-updated", refreshInvites);
 
         return () => {
             window.removeEventListener("storage", handleStorageChange);
             window.removeEventListener("focus", refreshInvites);
+            window.removeEventListener("group-invites-updated", refreshInvites);
         };
     }, [refreshInvites]);
 
     const handleAccept = async (invite) => {
         if (!invite?.roomName) return;
 
+        const activeUsername =
+            username ||
+            JSON.parse(localStorage.getItem("user") || "{}")?.username ||
+            invite.targetUsername ||
+            "";
+
         setErrorMessage("");
         setProcessingId(invite.id);
 
+        const nextList = removeGroupInvite(activeUsername, invite.id);
+        setInvites(nextList);
+        window.dispatchEvent(new Event("group-invites-updated"));
+
         try {
             await joinRoom(invite.roomName);
-            const nextList = removeGroupInvite(username, invite.id);
-            setInvites(nextList);
-
+        } catch (error) {
+            console.warn("[GROUP INVITE] joinRoom warning:", error);
+        } finally {
+            setProcessingId(null);
             navigate("/chat", {
                 state: {
                     selectedConversationName: invite.roomName,
                     type: 1,
                 },
             });
-        } catch (error) {
-            console.error("[GROUP INVITE] Cannot join room:", error);
-            setErrorMessage(
-                error?.message || `Cannot join room "${invite.roomName}".`
-            );
-        } finally {
-            setProcessingId(null);
         }
     };
 

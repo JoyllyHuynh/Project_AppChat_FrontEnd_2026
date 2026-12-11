@@ -22,7 +22,8 @@ import { syncUnreadNotifications, markConversationNotificationsRead } from "../.
 import { fetchNotifications } from "../../features/notifications/notificationSlice";
 import useSettings from "../../features/settings/hooks/useSettings";
 import { getPinKey, loadPinnedConversations, savePinnedConversations } from "../../features/chat/services/pinnedConversationService";
-import { createGroupInvite, parseGroupInviteMessage } from "../../features/chat/services/groupInviteService";
+import { createGroupInvite, parseGroupInviteMessage, removeGroupInvite } from "../../features/chat/services/groupInviteService";
+
 const HIDDEN_ROOMS = new Set(
     [AVATAR_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
 );
@@ -56,7 +57,9 @@ const parseMessageDate = (value) => {
 };
 
 const getMessagePreview = (content) => {
-    if (typeof content !== "string") return "";
+    if (typeof content === "string" && content.startsWith("__GROUP_INVITE__:")) {
+        return "Group invitation";
+    }
 
     try {
         const parsed = JSON.parse(content);
@@ -161,9 +164,13 @@ function MainLayout() {
 
             const parsedConversations = JSON.parse(savedConversations);
 
-            return Array.isArray(parsedConversations)
-                ? parsedConversations
-                : [];
+            if (!Array.isArray(parsedConversations)) return [];
+
+            return parsedConversations.map((conv) =>
+                String(conv?.lastMessage || "").includes("__GROUP_INVITE__:")
+                    ? { ...conv, lastMessage: "", unread: 0 }
+                    : conv
+            );
         } catch (error) {
             console.error("Cannot load conversations:", error);
             return [];
@@ -318,53 +325,110 @@ function MainLayout() {
     };
 
     useEffect(() => {
-        const targetName = location.state?.selectedConversationName;
+        const targetName = String(location.state?.selectedConversationName || "").trim();
         const targetType = location.state?.type;
 
-        if (!targetName || conversations.length === 0) return;
+        if (!targetName) return;
+        if (handleNavigationRef.current === location.key) return;
 
         const matchedConversation = conversations.find(
             (item) =>
                 String(item.name || "").trim().toLowerCase() ===
-                String(targetName).trim().toLowerCase() &&
+                targetName.toLowerCase() &&
                 (targetType === undefined || Number(item.type) === Number(targetType))
         );
 
-        if (!matchedConversation) return;
+        if (matchedConversation) {
+            handleNavigationRef.current = location.key;
+            markNotificationsRead(matchedConversation);
 
-        if (handleNavigationRef.current === location.key) return;
-        handleNavigationRef.current = location.key;
-        markNotificationsRead(matchedConversation);
+            activeIdRef.current = matchedConversation.id;
+            setActiveId(matchedConversation.id);
 
-        activeIdRef.current = matchedConversation.id;
-        setActiveId(matchedConversation.id);
+            setConversations((prev) =>
+                prev.map((item) =>
+                    String(item.id) === String(matchedConversation.id)
+                        ? { ...item, unread: 0, lastReadAt: Date.now() }
+                        : item
+                )
+            );
 
-        setConversations((prev) =>
-            prev.map((item) =>
-                String(item.id) === String(matchedConversation.id)
-                    ? { ...item, unread: 0, lastReadAt: Date.now() }
-                    : item
-            )
-        );
+            if (Number(matchedConversation.type) === 1) {
+                requestedRoomMembersRef.current.delete(matchedConversation.name);
+                dispatch(fetchRoomMembers({ name: matchedConversation.name }));
+                dispatch(
+                    fetchRoomChatMessages({
+                        name: matchedConversation.name,
+                        page: 1,
+                    })
+                );
+            } else {
+                dispatch(
+                    fetchChatMessages({
+                        name: matchedConversation.name,
+                        page: 1,
+                    })
+                );
+            }
 
-        if (Number(matchedConversation.type) === 1) {
+            navigate(location.pathname, { replace: true, state: null });
+            return;
+        }
+        if (Number(targetType) === 1) {
+            handleNavigationRef.current = location.key;
+
+            const newRoomConversation = {
+                id: targetName,
+                name: targetName,
+                type: 1,
+                avatar: "",
+                status: null,
+                time: new Date().toLocaleTimeString("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                }),
+                lastMessage: "",
+                timestamp: Date.now(),
+                unread: 0,
+                labelId: labelAssignments[targetName] || null,
+            };
+
+            setConversations((prev) => {
+                const exists = prev.some(
+                    (item) =>
+                        Number(item.type) === 1 &&
+                        String(item.name || "").trim().toLowerCase() ===
+                        targetName.toLowerCase()
+                );
+                if (exists) return prev;
+                return [newRoomConversation, ...prev].sort(
+                    (a, b) => b.timestamp - a.timestamp
+                );
+            });
+
+            activeIdRef.current = newRoomConversation.id;
+            setActiveId(newRoomConversation.id);
+
+            requestedRoomMembersRef.current.delete(targetName);
+            dispatch(fetchRoomMembers({ name: targetName }));
             dispatch(
                 fetchRoomChatMessages({
-                    name: matchedConversation.name,
+                    name: targetName,
                     page: 1,
                 })
             );
-        } else {
-            dispatch(
-                fetchChatMessages({
-                    name: matchedConversation.name,
-                    page: 1,
-                })
-            );
-        }
 
-        navigate(location.pathname, { replace: true, state: null });
-    }, [location.state, location.key, location.pathname, conversations, dispatch, navigate]);
+            navigate(location.pathname, { replace: true, state: null });
+        }
+    }, [
+        location.state,
+        location.key,
+        location.pathname,
+        conversations,
+        labelAssignments,
+        dispatch,
+        navigate,
+    ]);
 
     const handleSearchUser = async (searchName) => {
         const trimmedName = searchName.trim();
@@ -516,6 +580,58 @@ function MainLayout() {
                 error?.message ||
                 "Could not join this chat room."
             );
+        }
+    };
+
+    const handleAcceptGroupInvite = async (invite) => {
+        const roomName = String(invite?.roomName || "").trim();
+        const currentUser = String(authUser?.username || "").trim();
+        if (!roomName || !currentUser) return;
+
+        try {
+            if (typeof joinRoom === "function") {
+                await joinRoom(roomName);
+            }
+            if (invite.id) {
+                removeGroupInvite(currentUser, invite.id);
+            }
+            const newRoomConv = {
+                id: roomName,
+                name: roomName,
+                type: 1,
+                avatar: "",
+                status: null,
+                time: new Date().toLocaleTimeString("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                }),
+                lastMessage: `${currentUser} joined the group`,
+                timestamp: Date.now(),
+                unread: 0,
+                labelId: labelAssignments[roomName] || null,
+            };
+
+            setConversations((prev) => {
+                const exists = prev.some(
+                    (c) =>
+                        Number(c.type) === 1 &&
+                        String(c.name || "").trim().toLowerCase() === roomName.toLowerCase()
+                );
+                if (exists) return prev;
+                return [newRoomConv, ...prev].sort((a, b) => b.timestamp - a.timestamp);
+            });
+
+            activeIdRef.current = roomName;
+            setActiveId(roomName);
+
+            requestedRoomMembersRef.current.delete(roomName);
+            await Promise.allSettled([
+                dispatch(fetchRoomMembers({ name: roomName })),
+                dispatch(fetchRoomChatMessages({ name: roomName, page: 1 })),
+            ]);
+        } catch (error) {
+            console.error("[ACCEPT_GROUP_INVITE] Failed:", error);
+            alert(error?.message || "Không thể tham gia nhóm lúc này.");
         }
     };
 
@@ -1047,8 +1163,13 @@ function MainLayout() {
                         );
                     }).length;
 
+                    const existingHasInvite = String(
+                        existing?.lastMessage || ""
+                    ).includes("__GROUP_INVITE__:");
+
                     const hasNewerMessage =
                         existing &&
+                        !existingHasInvite &&
                         Number(existing.timestamp || 0) >
                         Number(item.timestamp || 0);
 
@@ -1207,6 +1328,7 @@ function MainLayout() {
                             roomName: invitePayload.roomName,
                             invitedBy: invitePayload.invitedBy || message.name,
                         });
+                        window.dispatchEvent(new Event("group-invites-updated"));
                     }
                     return;
                 }
