@@ -36,6 +36,5 @@ export const FriendPage = () => {
       </Routes>
     </div>
   );
-};
-
+};  
 export default FriendPage;

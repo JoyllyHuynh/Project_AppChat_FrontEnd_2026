@@ -19,15 +19,25 @@ export const syncUnreadNotifications = ({
                                         }) => {
     if (!username || !Array.isArray(conversations)) return false;
 
-    const items = loadNotifications(username) ?? [];
-    let changed = false;
+    const rawItems = loadNotifications(username) ?? [];
+    const items = rawItems.filter(
+        (n) => !String(n?.body || "").includes("__GROUP_INVITE__:")
+    );
+    let changed = items.length !== rawItems.length;
     let counter = 0;
 
     conversations.forEach((conversation) => {
         const unread = Number(conversation.unread) || 0;
         const preview = String(conversation.lastMessage || "");
 
-        if (unread <= 0 || !preview || preview.startsWith("You: ")) return;
+        if (
+            unread <= 0 ||
+            !preview ||
+            preview.startsWith("You: ") ||
+            preview.includes("__GROUP_INVITE__:")
+        ) {
+            return;
+        }
 
         const isRoom = Number(conversation.type) === 1;
         const name = conversation.name;

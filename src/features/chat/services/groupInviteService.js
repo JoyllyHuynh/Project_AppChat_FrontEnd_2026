@@ -4,6 +4,33 @@ export const GROUP_INVITE_MARKER = "__GROUP_INVITE__:";
 const normalizeUsername = (value) => String(value || "").trim().toLowerCase();
 const normalizeRoomName = (value) => String(value || "").trim().toLowerCase();
 
+const RESOLVED_STORAGE_PREFIX = "webchat_resolved_group_invites_";
+
+const loadResolvedRooms = (username) => {
+    const keyUser = normalizeUsername(username);
+    if (!keyUser) return [];
+    try {
+        const raw = localStorage.getItem(`${RESOLVED_STORAGE_PREFIX}${keyUser}`);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+};
+
+const markRoomResolved = (username, roomName) => {
+    const keyUser = normalizeUsername(username);
+    const roomKey = normalizeRoomName(roomName);
+    if (!keyUser || !roomKey) return;
+    const current = loadResolvedRooms(keyUser);
+    if (!current.includes(roomKey)) {
+        localStorage.setItem(
+            `${RESOLVED_STORAGE_PREFIX}${keyUser}`,
+            JSON.stringify([...current, roomKey])
+        );
+    }
+};
+
 export const loadGroupInvites = (username) => {
     const keyUser = normalizeUsername(username);
     if (!keyUser) return [];
@@ -39,6 +66,10 @@ export const createGroupInvite = ({ targetUsername, roomName, invitedBy }) => {
     const inviter = String(invitedBy || "").trim();
 
     if (!target || !room) return null;
+    const resolvedRooms = loadResolvedRooms(target);
+    if (resolvedRooms.includes(normalizeRoomName(room))) {
+        return null;
+    }
 
     const currentInvites = loadGroupInvites(target);
     const duplicated = currentInvites.some(
@@ -71,15 +102,22 @@ export const createGroupInvite = ({ targetUsername, roomName, invitedBy }) => {
 
 export const removeGroupInvite = (username, inviteId) => {
     const currentInvites = loadGroupInvites(username);
+    const targetInvite = currentInvites.find((item) => item.id === inviteId);
+
+    if (targetInvite?.roomName) {
+        markRoomResolved(username, targetInvite.roomName);
+    }
+
     const nextInvites = currentInvites.filter((item) => item.id !== inviteId);
     saveGroupInvites(username, nextInvites);
     return nextInvites;
 };
 
-export const encodeGroupInviteMessage = ({ roomName, invitedBy }) =>
+export const encodeGroupInviteMessage = ({ roomName, invitedBy, targetUsername }) =>
     `${GROUP_INVITE_MARKER}${JSON.stringify({
         roomName: String(roomName || "").trim(),
         invitedBy: String(invitedBy || "").trim(),
+        targetUsername: normalizeUsername(targetUsername),
         sentAt: new Date().toISOString(),
     })}`;
 
@@ -94,6 +132,7 @@ export const parseGroupInviteMessage = (rawContent) => {
         return {
             roomName: String(parsed.roomName).trim(),
             invitedBy: String(parsed.invitedBy || "").trim(),
+            targetUsername: normalizeUsername(parsed.targetUsername),
         };
     } catch {
         return null;

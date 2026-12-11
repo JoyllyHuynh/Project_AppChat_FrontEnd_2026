@@ -125,7 +125,7 @@
 .add-member-status-text {
     text-align: center;
     color: #6b7280;
-    fontSize: 13px;
+    font-Size: 13px;
     padding: 12px 0;
 }
 
@@ -165,4 +165,91 @@
 .add-member-submit-btn:disabled {
     background: #93c5fd;
     cursor: not-allowed;
+}
+[data-theme="dark"] .add-member-overlay,
+.dark .add-member-overlay {
+    background-color: rgba(0, 0, 0, 0.65);
+}
+
+[data-theme="dark"] .add-member-container,
+.dark .add-member-container {
+    background: #1a212e;
+    border: 1px solid #2b3548;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] .add-member-title,
+.dark .add-member-title,
+[data-theme="dark"] .add-member-name,
+.dark .add-member-name {
+    color: #f3f4f6;
+}
+
+[data-theme="dark"] .add-member-close-btn,
+.dark .add-member-close-btn,
+[data-theme="dark"] .add-member-status-text,
+.dark .add-member-status-text {
+    color: #9ca3af;
+}
+
+[data-theme="dark"] .add-member-close-btn:hover,
+.dark .add-member-close-btn:hover {
+    background-color: #263042;
+    color: #f3f4f6;
+}
+
+[data-theme="dark"] .add-member-search-box,
+.dark .add-member-search-box {
+    background-color: #131924;
+    border-color: #2e394d;
+    color: #9ca3af;
+}
+
+[data-theme="dark"] .add-member-search-input,
+.dark .add-member-search-input {
+    color: #f3f4f6;
+}
+
+[data-theme="dark"] .add-member-search-input::placeholder,
+.dark .add-member-search-input::placeholder {
+    color: #6b7280;
+}
+
+[data-theme="dark"] .add-member-item:hover,
+.dark .add-member-item:hover {
+    background-color: #242e40;
+}
+
+[data-theme="dark"] .add-member-item.selected,
+.dark .add-member-item.selected {
+    background-color: rgba(59, 130, 246, 0.16);
+}
+
+[data-theme="dark"] .add-member-checkbox,
+.dark .add-member-checkbox {
+    accent-color: #3b82f6;
+}
+
+[data-theme="dark"] .add-member-cancel-btn,
+.dark .add-member-cancel-btn {
+    background-color: #242e40;
+    border-color: #334155;
+    color: #e5e7eb;
+}
+
+[data-theme="dark"] .add-member-cancel-btn:hover,
+.dark .add-member-cancel-btn:hover {
+    background-color: #2f3b52;
+}
+
+[data-theme="dark"] .add-member-submit-btn,
+.dark .add-member-submit-btn {
+    background-color: #3b82f6;
+    color: #ffffff;
+}
+
+[data-theme="dark"] .add-member-submit-btn:disabled,
+.dark .add-member-submit-btn:disabled {
+    background-color: rgba(59, 130, 246, 0.35);
+    color: rgba(255, 255, 255, 0.55);
 }

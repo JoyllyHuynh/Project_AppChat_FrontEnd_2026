@@ -1,13 +1,56 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, BellOff, Pin, PinOff, UserPlus, Settings, ChevronDown, ChevronUp, Users, UserRound, Pencil, Check, X, Search,} from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  Pin,
+  PinOff,
+  UserPlus,
+  Settings,
+  ChevronDown,
+  ChevronUp,
+  Users,
+  UserRound,
+  Pencil,
+  Check,
+  X,
+  Search,
+  LogOut,
+} from 'lucide-react';
 import '../../../styles/chat-info-panel.css';
 import { useSelector } from 'react-redux';
 
 const EMPTY_AVATARS = {};
 
+const isOwnerMember = (member, roomOwner, members = []) => {
+  if (Array.isArray(members) && members.length === 1) {
+    return true;
+  }
+
+  if (!member || typeof member === 'string') {
+    const normalizedName = String(member || '').trim().toLowerCase();
+    const normalizedOwner = String(roomOwner || '').trim().toLowerCase();
+    return Boolean(normalizedName && normalizedOwner && normalizedName === normalizedOwner);
+  }
+
+  if (member.isOwner === true || member.owner === true) return true;
+
+  const role = String(member.role || member.memberRole || '').trim().toLowerCase();
+  if (['owner', 'admin', 'leader', 'host', 'creator'].includes(role)) {
+    return true;
+  }
+
+  const memberNames = [member.name, member.username, member.userName]
+    .map((v) => String(v || '').trim().toLowerCase())
+    .filter(Boolean);
+
+  const normalizedOwner = String(roomOwner || '').trim().toLowerCase();
+  return Boolean(normalizedOwner && memberNames.includes(normalizedOwner));
+};
+
 export const ChatInfoPanel = ({
   conversationType = 1,
   roomName,
+  roomOwner = '',
   avatar = '',
   status = '',
   members = [],
@@ -16,15 +59,16 @@ export const ChatInfoPanel = ({
   onAddMember,
   onRemoveMember,
   onRenameRoom,
+  onLeaveRoom,
   isMessageSearchOpen = false,
   messageSearchQuery = '',
   messageSearchResults = [],
   activeSearchResultIndex = 0,
   senderOptions = [],
-  messageSenderFilter = "all",
+  messageSenderFilter = 'all',
   onMessageSenderFilterChange,
-  messageStartDate = "",
-  messageEndDate = "",
+  messageStartDate = '',
+  messageEndDate = '',
   onMessageDateFilterChange,
   onClearMessageDateFilter,
   onMessageSearchChange,
@@ -35,11 +79,11 @@ export const ChatInfoPanel = ({
   isPinned = false,
   onTogglePin,
 }) => {
-
   const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
   const isGroup = Number(conversationType) === 1;
   const displayName = roomName || (isGroup ? 'Group chat' : 'User');
   const [isMembersOpen, setIsMembersOpen] = useState(true);
+  const [isLeavingRoom, setIsLeavingRoom] = useState(false);
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState(roomName || '');
@@ -69,6 +113,22 @@ export const ChatInfoPanel = ({
   const handleCancelEdit = () => {
     setDraftName(roomName || '');
     setIsEditingName(false);
+  };
+
+  const handleLeaveGroupClick = async () => {
+    if (!onLeaveRoom || isLeavingRoom) return;
+
+    const confirmed = window.confirm(
+      `Are you sure you want to leave "${displayName}"?`
+    );
+    if (!confirmed) return;
+
+    try {
+      setIsLeavingRoom(true);
+      await onLeaveRoom(roomName);
+    } finally {
+      setIsLeavingRoom(false);
+    }
   };
 
   const getMemberStatus = (member) => {
@@ -108,10 +168,35 @@ export const ChatInfoPanel = ({
   };
 
   const sortedMembers = [...members].sort((a, b) => {
+    const aOwner = isOwnerMember(a, roomOwner, members) ? 0 : 1;
+    const bOwner = isOwnerMember(b, roomOwner, members) ? 0 : 1;
+    if (aOwner !== bOwner) return aOwner - bOwner;
+
     const aOnline = getMemberStatus(a) === 'online' ? 0 : 1;
     const bOnline = getMemberStatus(b) === 'online' ? 0 : 1;
     return aOnline - bOnline;
   });
+
+  const currentUserMember = members.find((m) => {
+    const names = [
+      typeof m === 'string' ? m : '',
+      m?.name,
+      m?.username,
+      m?.userName,
+    ]
+      .map((v) => String(v || '').trim().toLowerCase())
+      .filter(Boolean);
+    return (
+      currentUsername &&
+      names.includes(String(currentUsername).trim().toLowerCase())
+    );
+  });
+
+  const isCurrentUserOwner = Boolean(
+    currentUsername &&
+    (isOwnerMember(currentUserMember || currentUsername, roomOwner, members) ||
+      (members.length === 1 && Boolean(currentUserMember)))
+  );
 
   const messageSearchPanel = isMessageSearchOpen && (
     <div className="chat-info-search">
@@ -142,7 +227,7 @@ export const ChatInfoPanel = ({
           onClick={() =>
             onNavigateSearchResult?.(
               (activeSearchResultIndex - 1 + messageSearchResults.length) %
-                messageSearchResults.length
+              messageSearchResults.length
             )
           }
         >
@@ -173,62 +258,58 @@ export const ChatInfoPanel = ({
 
       <div className="chat-info-search-filters">
         <div className="chat-info-search-filter">
-            <label htmlFor="message-sender-filter">
-                Sender
-            </label>
+          <label htmlFor="message-sender-filter">Sender</label>
 
-            <select
-                id="message-sender-filter"
-                value={messageSenderFilter}
-                onChange={(e) =>
-                    onMessageSenderFilterChange?.(e.target.value)
-                }
-            >
-                {senderOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </select>
+          <select
+            id="message-sender-filter"
+            value={messageSenderFilter}
+            onChange={(e) => onMessageSenderFilterChange?.(e.target.value)}
+          >
+            {senderOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="chat-info-search-date-filter">
-            <label>Send Date</label>
+          <label>Send Date</label>
 
-            <div className="chat-info-search-date-fields">
-                <div className="chat-info-search-date-field">
-                    <span>From Date</span>
-                    <input
-                        type="date"
-                        value={messageStartDate}
-                        max={messageEndDate || undefined}
-                        onChange={(e) =>
-                            onMessageDateFilterChange?.("start", e.target.value)
-                        }
-                    />
-                </div>
-
-                <div className="chat-info-search-date-field">
-                    <span>To Date</span>
-                    <input
-                        type="date"
-                        value={messageEndDate}
-                        min={messageStartDate || undefined}
-                        onChange={(e) =>
-                            onMessageDateFilterChange?.("end", e.target.value)
-                        }
-                    />
-                </div>
+          <div className="chat-info-search-date-fields">
+            <div className="chat-info-search-date-field">
+              <span>From Date</span>
+              <input
+                type="date"
+                value={messageStartDate}
+                max={messageEndDate || undefined}
+                onChange={(e) =>
+                  onMessageDateFilterChange?.('start', e.target.value)
+                }
+              />
             </div>
 
-            <button
-                type="button"
-                className="chat-info-search-date-clear"
-                disabled={!messageStartDate && !messageEndDate}
-                onClick={onClearMessageDateFilter}
-            >
-                Clear date filters
-            </button>
+            <div className="chat-info-search-date-field">
+              <span>To Date</span>
+              <input
+                type="date"
+                value={messageEndDate}
+                min={messageStartDate || undefined}
+                onChange={(e) =>
+                  onMessageDateFilterChange?.('end', e.target.value)
+                }
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="chat-info-search-date-clear"
+            disabled={!messageStartDate && !messageEndDate}
+            onClick={onClearMessageDateFilter}
+          >
+            Clear date filters
+          </button>
         </div>
       </div>
 
@@ -247,28 +328,17 @@ export const ChatInfoPanel = ({
               <button
                 type="button"
                 key={item.id ?? index}
-                className={`chat-info-search-result ${
-                  index === activeSearchResultIndex ? 'selected' : ''
-                }`}
+                className={`chat-info-search-result ${index === activeSearchResultIndex ? 'selected' : ''
+                  }`}
                 onClick={() => onNavigateSearchResult?.(index)}
               >
-                <span className="chat-info-search-sender">
-                  {item.senderId}
-                </span>
-
-                <span className="chat-info-search-content">
-                  {item.searchPreview}
-                </span>
-
-                <span className="chat-info-search-time">
-                  {item.searchTime}
-                </span>
+                <span className="chat-info-search-sender">{item.senderId}</span>
+                <span className="chat-info-search-content">{item.searchPreview}</span>
+                <span className="chat-info-search-time">{item.searchTime}</span>
               </button>
             ))
           ) : (
-            <div className="chat-info-search-empty">
-              No messages found
-            </div>
+            <div className="chat-info-search-empty">No messages found</div>
           )}
         </div>
       )}
@@ -276,12 +346,10 @@ export const ChatInfoPanel = ({
       {!messageSearchQuery.trim() && (
         <div className="chat-info-search-empty-state">
           <Search size={64} strokeWidth={1.4} />
-
           <h3>Search Messages</h3>
-
           <p>
-            Enter a keyword to start searching
-            messages and files in the conversation.
+            Enter a keyword to start searching messages and files in the
+            conversation.
           </p>
         </div>
       )}
@@ -304,176 +372,294 @@ export const ChatInfoPanel = ({
               <X size={20} />
             </button>
           </>
+        ) : isGroup ? (
+          'Group info'
         ) : (
-          isGroup ? 'Group info' : 'Conversation info'
+          'Conversation info'
         )}
       </div>
 
       {isMessageSearchOpen ? (
-        <div className="chat-info-search-view">
-          {messageSearchPanel}
-        </div>
+        <div className="chat-info-search-view">{messageSearchPanel}</div>
       ) : (
         <>
-      <div className="chat-info-main">
-        {isGroup ? (
-          <div className="chat-info-avatar-group">
-            <Users size={32} color="#0068ff" />
-          </div>
-        ) : avatar ? (
-          <img src={avatar} alt={displayName} className="chat-info-avatar-img" />
-        ) : (
-          <div className="chat-info-avatar-group">
-            <UserRound size={32} color="#0068ff" />
-          </div>
-        )}
-        {isEditingName ? (
-          <div className="chat-info-rename-box">
-            <input
-              type="text"
-              className="chat-info-rename-input"
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-              placeholder={isGroup ? 'Enter new group name...' : 'Enter new nickname...'}
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSaveName();
-                if (e.key === 'Escape') handleCancelEdit();
-              }}
-            />
-            <button type="button" className="chat-info-rename-btn save" title="Save" onClick={handleSaveName}>
-              <Check size={15} />
-            </button>
-            <button type="button" className="chat-info-rename-btn cancel" title="Cancel" onClick={handleCancelEdit}>
-              <X size={15} />
-            </button>
-          </div>
-        ) : (
-          <div className="chat-info-name-row">
-            <span className="chat-info-group-name">{displayName}</span>
-            <button
-              type="button"
-              className="chat-info-edit-name-btn"
-              title={isGroup ? 'Rename group' : 'Change nickname'}
-              onClick={() => {
-                setDraftName(roomName || '');
-                setIsEditingName(true);
-              }}
+          <div className="chat-info-main">
+            {isGroup ? (
+              <div className="chat-info-avatar-group">
+                <Users size={32} color="#0068ff" />
+              </div>
+            ) : avatar ? (
+              <img
+                src={avatar}
+                alt={displayName}
+                className="chat-info-avatar-img"
+              />
+            ) : (
+              <div className="chat-info-avatar-group">
+                <UserRound size={32} color="#0068ff" />
+              </div>
+            )}
+
+            {isEditingName ? (
+              <div className="chat-info-rename-box">
+                <input
+                  type="text"
+                  className="chat-info-rename-input"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  placeholder={
+                    isGroup ? 'Enter new group name...' : 'Enter new nickname...'
+                  }
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveName();
+                    if (e.key === 'Escape') handleCancelEdit();
+                  }}
+                />
+                <button
+                  type="button"
+                  className="chat-info-rename-btn save"
+                  title="Save"
+                  onClick={handleSaveName}
+                >
+                  <Check size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="chat-info-rename-btn cancel"
+                  title="Cancel"
+                  onClick={handleCancelEdit}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            ) : (
+              <div className="chat-info-name-row">
+                <span className="chat-info-group-name">{displayName}</span>
+                <button
+                  type="button"
+                  className="chat-info-edit-name-btn"
+                  title={isGroup ? 'Rename group' : 'Change nickname'}
+                  onClick={() => {
+                    setDraftName(roomName || '');
+                    setIsEditingName(true);
+                  }}
+                >
+                  <Pencil size={14} />
+                </button>
+              </div>
+            )}
+
+            {!isGroup && (
+              <div className="chat-info-user-status">
+                {status === 'online'
+                  ? 'Active now'
+                  : status === 'offline'
+                    ? 'Offline'
+                    : 'Checking...'}
+              </div>
+            )}
+
+            <div
+              className={`chat-info-actions ${isGroup ? '' : 'chat-info-actions-direct'
+                }`}
             >
-              <Pencil size={14} />
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                className={`chat-action-btn-item ${isMuted ? 'active' : ''}`}
+                title={isMuted ? 'Unmute notifications' : 'Mute notifications'}
+                onClick={onToggleMute}
+              >
+                <div className="chat-action-icon">
+                  {isMuted ? <BellOff size={18} /> : <Bell size={18} />}
+                </div>
+                <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+              </button>
 
-        {!isGroup && (
-          <div className="chat-info-user-status">
-            {status === 'online'
-              ? 'Active now'
-              : status === 'offline'
-                ? 'Offline'
-                : 'Checking...'}
-          </div>
-        )}
+              <button
+                type="button"
+                className={`chat-action-btn-item ${isPinned ? 'active' : ''}`}
+                title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+                onClick={onTogglePin}
+              >
+                <div className="chat-action-icon">
+                  {isPinned ? <PinOff size={18} /> : <Pin size={18} />}
+                </div>
+                <span>{isPinned ? 'Unpin' : 'Pin'}</span>
+              </button>
 
-        <div className={`chat-info-actions ${isGroup ? "" : "chat-info-actions-direct"}`}>
-          <button
-            type="button"
-            className={`chat-action-btn-item ${isMuted ? 'active' : ''}`}
-            title={isMuted ? 'Unmute notifications' : 'Mute notifications'}
-            onClick={onToggleMute}
-          >
-            <div className="chat-action-icon">
-              {isMuted ? <BellOff size={18} /> : <Bell size={18} />}
+              {isGroup && (
+                <>
+                  <button
+                    type="button"
+                    className="chat-action-btn-item"
+                    title="Add member"
+                    onClick={onAddMember}
+                  >
+                    <div className="chat-action-icon">
+                      <UserPlus size={18} />
+                    </div>
+                    <span>Add member</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="chat-action-btn-item"
+                    title="Manage group"
+                  >
+                    <div className="chat-action-icon">
+                      <Settings size={18} />
+                    </div>
+                    <span>Manage</span>
+                  </button>
+                </>
+              )}
             </div>
-            <span>{isMuted ? 'Unmute' : 'Mute'}</span>
-          </button>
-          <button
-            type="button"
-            className={`chat-action-btn-item ${isPinned ? 'active' : ''}`}
-            title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
-            onClick={onTogglePin}
-          >
-            <div className="chat-action-icon">
-              {isPinned ? <PinOff size={18} /> : <Pin size={18} />}
-            </div>
-            <span>{isPinned ? 'Unpin' : 'Pin'}</span>
-          </button>
+          </div>
+
           {isGroup && (
-            <>
-              <button className="chat-action-btn-item" title="Add member" onClick={onAddMember}>
-                <div className="chat-action-icon"><UserPlus size={18} /></div>
-                <span>Add member</span>
-              </button>
-              <button className="chat-action-btn-item" title="Manage group">
-                <div className="chat-action-icon"><Settings size={18} /></div>
-                <span>Manage</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+            <div className="chat-info-section">
+              <div
+                className="chat-section-header"
+                onClick={() => setIsMembersOpen(!isMembersOpen)}
+              >
+                <span>Group members ({members.length})</span>
+                {isMembersOpen ? (
+                  <ChevronUp size={16} />
+                ) : (
+                  <ChevronDown size={16} />
+                )}
+              </div>
 
-      {isGroup && (
-        <div className="chat-info-section">
-          <div
-            className="chat-section-header"
-            onClick={() => setIsMembersOpen(!isMembersOpen)}
-          >
-            <span>Group members ({members.length})</span>
-            {isMembersOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </div>
+              {isMembersOpen && (
+                <div className="member-list-container">
+                  {members.length === 0 ? (
+                    <p
+                      style={{
+                        fontSize: '12px',
+                        color: '#6b7280',
+                        padding: '4px 0',
+                      }}
+                    >
+                      No members yet.
+                    </p>
+                  ) : (
+                    sortedMembers.map((member, index) => {
+                      const memberName =
+                        typeof member === 'string'
+                          ? member
+                          : member.name || member.username || '';
+                      const memberStatus = getMemberStatus(member);
+                      const isOnline = memberStatus === 'online';
+                      const owner = isOwnerMember(member, roomOwner, members);
 
-          {isMembersOpen && (
-            <div className="member-list-container">
-              {members.length === 0 ? (
-                <p style={{ fontSize: '12px', color: '#6b7280', padding: '4px 0' }}>No members yet.</p>
-              ) : (
-                sortedMembers.map((member, index) => {
-                  const memberName = member.name || member;
-                  const memberStatus = getMemberStatus(member);
-                  const isOnline = memberStatus === 'online';
+                      return (
+                        <div key={member.id || memberName || index} className="member-item">
+                          <div className="member-info">
+                            <div className="member-avatar-wrap">
+                              <img
+                                src={
+                                  avatarByUser[
+                                  String(memberName).trim().toLowerCase()
+                                  ] ||
+                                  member?.avatar ||
+                                  `https://i.pravatar.cc/150?u=${encodeURIComponent(
+                                    memberName
+                                  )}`
+                                }
+                                alt="avatar"
+                                className="member-avatar"
+                              />
+                              <span
+                                className={`member-status-dot ${isOnline ? 'online' : 'offline'
+                                  }`}
+                              />
+                            </div>
 
-                  return (
-                    <div key={index} className="member-item">
-                      <div className="member-info">
-                        <div className="member-avatar-wrap">
-                          <img
-                            src={
-                              avatarByUser[String(memberName).trim().toLowerCase()] ||
-                              member.avatar ||
-                              `https://i.pravatar.cc/150?u=${encodeURIComponent(memberName)}`
-                            }
-                            alt="avatar"
-                            className="member-avatar"
-                          />
-                          <span className={`member-status-dot ${isOnline ? 'online' : 'offline'}`} />
+                            <div className="member-text">
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <span className="member-name">{memberName}</span>
+                                <span
+                                  className={`member-role-badge ${owner ? 'is-owner' : 'is-member'
+                                    }`}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '3px',
+                                    fontSize: '11px',
+                                    fontWeight: 600,
+                                    padding: '1px 6px',
+                                    borderRadius: '999px',
+                                    backgroundColor: owner ? '#fef3c7' : '#f3f4f6',
+                                    color: owner ? '#b45309' : '#4b5563',
+                                  }}
+                                >
+                                  {owner ? 'Owner' : 'Member'}
+                                </span>
+                              </div>
+
+                              <span
+                                className={`member-status-text ${isOnline ? 'online' : 'offline'
+                                  }`}
+                              >
+                                {isOnline ? 'Online' : 'Offline'}
+                              </span>
+                            </div>
+                          </div>
                         </div>
+                      );
+                    })
+                  )}
 
-                        <div className="member-text">
-                          <span className="member-name">{memberName}</span>
-                          <span className={`member-status-text ${isOnline ? 'online' : 'offline'}`}>
-                            {isOnline ? 'Online' : 'Offline'}
-                          </span>
-                        </div>
-                      </div>
-
+                  {!isCurrentUserOwner && onLeaveRoom && (
+                    <div
+                      className="chat-info-leave-wrapper"
+                      style={{
+                        marginTop: '14px',
+                        paddingTop: '12px',
+                        borderTop: '1px solid rgba(156, 163, 175, 0.25)',
+                      }}
+                    >
                       <button
-                        className="remove-member-btn"
-                        onClick={() => onRemoveMember && onRemoveMember(memberName)}
+                        type="button"
+                        className="chat-info-leave-btn"
+                        disabled={isLeavingRoom}
+                        onClick={handleLeaveGroupClick}
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                          padding: '9px 12px',
+                          borderRadius: '8px',
+                          border: '1px solid rgba(239, 68, 68, 0.35)',
+                          backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                          color: '#ef4444',
+                          fontWeight: 600,
+                          fontSize: '13px',
+                          cursor: isLeavingRoom ? 'not-allowed' : 'pointer',
+                        }}
                       >
-                        Remove
+                        <LogOut size={16} />
+                        <span>{isLeavingRoom ? 'Leaving...' : 'Leave group'}</span>
                       </button>
                     </div>
-                  );
-                })
+                  )}
+                </div>
               )}
             </div>
           )}
-        </div>
+        </>
       )}
-    </>
-    )}
-  </div>
+    </div>
   );
 };
 

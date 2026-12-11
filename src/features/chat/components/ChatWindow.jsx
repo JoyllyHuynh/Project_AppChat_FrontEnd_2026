@@ -8,6 +8,7 @@ import { isConversationPinned } from "../services/pinnedConversationService";
 import { send } from "../../../services/api/socketClient";
 import { uploadImage, uploadFile } from "../../../services/cloudinaryService";
 import { createGroupInvite, encodeGroupInviteMessage, } from "../services/groupInviteService";
+import { sendPeopleChatMessage } from "../services/chatSocketService";
 import {
     ArrowLeft,
     Phone,
@@ -25,7 +26,8 @@ import {
     FileSpreadsheet,
     Presentation,
     FileArchive,
-    File
+    File,
+    LogOut
 } from "lucide-react";
 
 function getDateKey(timestamp) {
@@ -312,7 +314,8 @@ function ChatWindow({
     mutedConversations = [],
     onToggleMuteConversation,
     pinnedConversations = [],
-    onTogglePinConversation
+    onTogglePinConversation,
+    onLeaveRoom,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
@@ -1286,17 +1289,13 @@ function ChatWindow({
                                         <div
                                             id={`message-${item.id}`}
                                             key={messageMenuKey}
-                                            className={`message-row ${
-                                                isMine ? "message-mine" : "message-theirs"
-                                            } ${
-                                                isFirstInGroup ? "message-group-start" : "message-group-middle"
-                                            } ${
-                                                isLastInGroup ? "message-group-end" : ""
-                                            } ${
-                                                String(highlightedMessageId) === String(item.id)
+                                            className={`message-row ${isMine ? "message-mine" : "message-theirs"
+                                                } ${isFirstInGroup ? "message-group-start" : "message-group-middle"
+                                                } ${isLastInGroup ? "message-group-end" : ""
+                                                } ${String(highlightedMessageId) === String(item.id)
                                                     ? "message-search-highlight"
                                                     : ""
-                                            }`}
+                                                }`}
                                         >
                                             {!isMine && (
                                                 isFirstInGroup ? (
@@ -1339,7 +1338,7 @@ function ChatWindow({
                                                 )
                                             )}
 
-                                            <div className="message-content">    
+                                            <div className="message-content">
                                                 <div className="message-content-wrapper">
                                                     {parsedContent.attachments.length > 0 && (
                                                         <div className="message-attachments">
@@ -1356,75 +1355,75 @@ function ChatWindow({
                                                                     return Number(bIsImage) - Number(aIsImage);
                                                                 })
                                                                 .map((attachment, index) => {
-                                                                const isImage =
-                                                                    attachment.resourceType === "image" ||
-                                                                    attachment.mimeType?.startsWith("image/");
+                                                                    const isImage =
+                                                                        attachment.resourceType === "image" ||
+                                                                        attachment.mimeType?.startsWith("image/");
 
-                                                                const extension =
-                                                                    attachment.fileName?.split(".").pop()?.toUpperCase() || "FILE";
+                                                                    const extension =
+                                                                        attachment.fileName?.split(".").pop()?.toUpperCase() || "FILE";
 
-                                                                const formatFileSize = (bytes) => {
-                                                                    if (!bytes) return "";
+                                                                    const formatFileSize = (bytes) => {
+                                                                        if (!bytes) return "";
 
-                                                                    if (bytes < 1024 * 1024) {
-                                                                        return `${(bytes / 1024).toFixed(1)} KB`;
-                                                                    }
+                                                                        if (bytes < 1024 * 1024) {
+                                                                            return `${(bytes / 1024).toFixed(1)} KB`;
+                                                                        }
 
-                                                                    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-                                                                };
+                                                                        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+                                                                    };
 
-                                                                return isImage ? (
-                                                                    <a
-                                                                        key={`${attachment.url}-${index}`}
-                                                                        href={attachment.url}
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
-                                                                        className="message-image-link"
-                                                                    >
-                                                                        <img
-                                                                            src={attachment.url}
-                                                                            alt={attachment.fileName || "Shared image"}
-                                                                            className="message-image"
-                                                                            loading="lazy"
-                                                                        />
-                                                                    </a>
-                                                                ) : (
-                                                                    <div
-                                                                        key={`${attachment.url}-${index}`}
-                                                                        className="message-file-card"
-                                                                    >
-                                                                    <div className={`message-file-icon file-${extension.toLowerCase()}`}>
-                                                                        {renderAttachmentIcon(attachment.fileName || "")}
-                                                                    </div>
-
-                                                                        <div className="message-file-info">
-                                                                            <div className="message-file-name">
-                                                                                {renderHighlightedText(
-                                                                                    attachment.fileName || "Unnamed file",
-                                                                                    messageSearchQuery
-                                                                                )}
-                                                                            </div>
-
-                                                                            <div className="message-file-meta">
-                                                                                {extension}
-                                                                                {attachment.size
-                                                                                    ? ` · ${formatFileSize(attachment.size)}`
-                                                                                    : ""}
-                                                                            </div>
-                                                                        </div>
-
+                                                                    return isImage ? (
                                                                         <a
+                                                                            key={`${attachment.url}-${index}`}
                                                                             href={attachment.url}
                                                                             target="_blank"
                                                                             rel="noopener noreferrer"
-                                                                            className="message-file-action"
-                                                                            title="Open file"
+                                                                            className="message-image-link"
                                                                         >
-                                                                            Open
+                                                                            <img
+                                                                                src={attachment.url}
+                                                                                alt={attachment.fileName || "Shared image"}
+                                                                                className="message-image"
+                                                                                loading="lazy"
+                                                                            />
                                                                         </a>
-                                                                    </div>
-                                                                );
-                                                            })}
+                                                                    ) : (
+                                                                        <div
+                                                                            key={`${attachment.url}-${index}`}
+                                                                            className="message-file-card"
+                                                                        >
+                                                                            <div className={`message-file-icon file-${extension.toLowerCase()}`}>
+                                                                                {renderAttachmentIcon(attachment.fileName || "")}
+                                                                            </div>
+
+                                                                            <div className="message-file-info">
+                                                                                <div className="message-file-name">
+                                                                                    {renderHighlightedText(
+                                                                                        attachment.fileName || "Unnamed file",
+                                                                                        messageSearchQuery
+                                                                                    )}
+                                                                                </div>
+
+                                                                                <div className="message-file-meta">
+                                                                                    {extension}
+                                                                                    {attachment.size
+                                                                                        ? ` · ${formatFileSize(attachment.size)}`
+                                                                                        : ""}
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <a
+                                                                                href={attachment.url}
+                                                                                target="_blank"
+                                                                                rel="noopener noreferrer"
+                                                                                className="message-file-action"
+                                                                                title="Open file"
+                                                                            >
+                                                                                Open
+                                                                            </a>
+                                                                        </div>
+                                                                    );
+                                                                })}
 
                                                         </div>
                                                     )}
@@ -1656,6 +1655,7 @@ function ChatWindow({
                         status={conversation.status}
                         members={roomMembers}
                         presenceByUser={presenceByUser}
+                        roomOwner={conversation.owner || ""}
                         currentUsername={currentUser?.username || currentUser?.id}
                         isMessageSearchOpen={isMessageSearchOpen}
                         messageSearchQuery={messageSearchQuery}
@@ -1670,7 +1670,7 @@ function ChatWindow({
                         onClearMessageDateFilter={handleClearMessageDateFilter}
                         onMessageSearchChange={handleMessageSearchChange}
                         onNavigateSearchResult={handleNavigateSearchResult}
-                        onCloseMessageSearch={() => {setIsMessageSearchOpen(false); setIsInfoPanelOpen(false);}}
+                        onCloseMessageSearch={() => { setIsMessageSearchOpen(false); setIsInfoPanelOpen(false); }}
                         isMuted={isConversationMuted(conversation, conversation?.type, mutedConversations)}
                         onToggleMute={() => onToggleMuteConversation?.(conversation, conversation?.type)}
                         isPinned={isConversationPinned(conversation, conversation?.type, pinnedConversations)}
@@ -1683,6 +1683,12 @@ function ChatWindow({
                             const roomId = conversation.id || conversation._id || conversation.name;
                             if (typeof onUpdateConversationName === "function") {
                                 onUpdateConversationName(roomId, newName);
+                            }
+                        }}
+                        onLeaveRoom={() => {
+                            const targetRoomName = conversation?.name;
+                            if (targetRoomName && typeof onLeaveRoom === "function") {
+                                onLeaveRoom(targetRoomName);
                             }
                         }}
                     />
@@ -1701,6 +1707,14 @@ function ChatWindow({
                 isOpen={isAddMemberOpen}
                 onClose={() => setIsAddMemberOpen(false)}
                 existingMembers={roomMembers.map((m) => m.name || m)}
+                roomName={conversation?.name || ""}
+                roomOwner={
+                    conversation?.owner ||
+                    conversation?.ownerName ||
+                    conversation?.createdBy ||
+                    conversation?.creator ||
+                    ""
+                }
                 onAddMembers={async (selectedMemberNames) => {
                     const roomName = conversation?.name;
                     const invitedBy = currentUser?.username || currentUser?.id || "";
@@ -1713,6 +1727,12 @@ function ChatWindow({
                     if (!roomName || targets.length === 0) return;
 
                     for (const targetName of targets) {
+                        const inviteMes = encodeGroupInviteMessage({
+                            roomName,
+                            invitedBy,
+                            targetUsername: targetName,
+                        });
+
                         createGroupInvite({
                             targetUsername: targetName,
                             roomName,
@@ -1720,16 +1740,13 @@ function ChatWindow({
                         });
 
                         try {
-                            await send("SEND_CHAT", {
-                                type: "people",
-                                to: targetName,
-                                mes: encodeGroupInviteMessage({ roomName, invitedBy }),
-                            });
+                            await sendPeopleChatMessage(targetName, inviteMes);
                         } catch (err) {
                             console.warn("[GROUP INVITE] Cannot send socket invite:", err);
                         }
                     }
 
+                    window.dispatchEvent(new Event("group-invites-updated"));
                     setIsAddMemberOpen(false);
                     alert(`Đã gửi lời mời vào nhóm "${roomName}" tới ${targets.length} thành viên.`);
                 }}

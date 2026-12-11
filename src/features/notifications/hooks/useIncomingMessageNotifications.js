@@ -9,6 +9,7 @@ import { buildMessageNotification } from "../services/messageNotification";
 import { loadMutedConversations } from "../../chat/services/mutedConversationService";
 import { isAvatarRoom } from "../../chat/services/avatarRoomService";
 import { applyIncomingMessageToCache } from "../../chat/services/conversationCache";
+import { parseGroupInviteMessage } from "../../chat/services/groupInviteService";
 
 const showDesktopNotification = ({ title, body, tag }) => {
     try {
@@ -45,6 +46,7 @@ export default function useIncomingMessageNotifications() {
                 if (!latest.current.pathname.startsWith("/chat")) {
                     applyIncomingMessageToCache({ username, message });
                 }
+                if (parseGroupInviteMessage(message?.mes)) return;
                 const result = buildMessageNotification({
                     message,
                     username,
