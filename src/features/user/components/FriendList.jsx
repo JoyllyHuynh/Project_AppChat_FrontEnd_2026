@@ -6,6 +6,7 @@ import { sendFriendRequest } from "../services/userSocketService";
 import '../../../styles/friend-list.css';
 import UserProfilePanel from "./UserProfilePanel";
 import {checkUserOnline} from "../../presence/services/presenceSocketApi.js";
+import Avatar from "../../../components/common/Avatar";
 
 const EMPTY_AVATARS = {};
 
@@ -205,15 +206,16 @@ export const FriendList = () => {
                 className="friend-item"
               >
                 <div className="friend-avatar-wrapper" style={{ position: 'relative' }}>
-                    <img
-                        src={
-                            getSharedAvatar(user.name) ||
-                            user.avatar ||
-                            `https://i.pravatar.cc/150?u=${encodeURIComponent(user.id)}`
-                        }
-                        alt={user.name}
-                        className="friend-avatar"
-                    />
+                  <Avatar
+                      src={
+                          getSharedAvatar(user.name) ||
+                          user.avatar ||
+                          user.avatarUrl ||
+                          ""
+                      }
+                      alt={user.name || "User"}
+                      className="friend-avatar"
+                  />
                   {/* Chấm trạng thái online/offline */}
                   <span
                     style={{
