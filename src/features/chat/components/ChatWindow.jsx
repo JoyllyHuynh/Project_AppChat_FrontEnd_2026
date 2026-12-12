@@ -9,6 +9,7 @@ import { send } from "../../../services/api/socketClient";
 import { uploadImage, uploadFile } from "../../../services/cloudinaryService";
 import { createGroupInvite, encodeGroupInviteMessage, } from "../services/groupInviteService";
 import { sendPeopleChatMessage } from "../services/chatSocketService";
+import Avatar from "../../../components/common/Avatar";
 import {
     ArrowLeft,
     Phone,
@@ -989,29 +990,24 @@ function ChatWindow({
 
                         <div className="message-info-body">
                             <div className="message-info-sender">
-                                {String(selectedMessageInfo.senderId).trim().toLowerCase() ===
-                                    String(currentUser.username || currentUser.id).trim().toLowerCase() ? (
-                                    currentUser.avatar ? (
-                                        <img
-                                            src={currentUser.avatar}
-                                            alt="Sender avatar"
-                                            className="message-info-avatar"
-                                        />
-                                    ) : (
-                                        <div className="message-info-avatar message-avatar-fallback">
-                                            {currentUser.username?.charAt(0).toUpperCase() || "?"}
-                                        </div>
-                                    )
-                                ) : getSharedAvatar(selectedMessageInfo.senderId) ? (
-                                    <img
-                                        src={getSharedAvatar(selectedMessageInfo.senderId)}
+                                {String(selectedMessageInfo.senderId || "").trim().toLowerCase() ===
+                                    String(currentUser?.username || currentUser?.id || "").trim().toLowerCase() ? (
+                                    <Avatar
+                                        src={
+                                            getSharedAvatar(currentUser?.username || currentUser?.id) ||
+                                            currentUser?.avatar ||
+                                            currentUser?.avatarUrl ||
+                                            ""
+                                        }
                                         alt="Sender avatar"
                                         className="message-info-avatar"
                                     />
                                 ) : (
-                                    <div className="message-info-avatar message-avatar-fallback">
-                                        {selectedMessageInfo.senderId?.charAt(0).toUpperCase() || "?"}
-                                    </div>
+                                    <Avatar
+                                        src={getSharedAvatar(selectedMessageInfo.senderId) || ""}
+                                        alt="Sender avatar"
+                                        className="message-info-avatar"
+                                    />
                                 )}
 
                                 <div className="message-info-sender-details">
@@ -1057,7 +1053,6 @@ function ChatWindow({
                         </button>
 
                         <div className="chat-user-info">
-
                             <div className="chat-header-avatar">
                                 {Number(conversation.type) === 1 ? (
                                     <div
@@ -1075,13 +1070,16 @@ function ChatWindow({
                                     >
                                         <Users size={23} />
                                     </div>
-                                ) : conversation.avatar ? (
-                                    <img
-                                        src={conversation.avatar}
-                                        alt={conversation.name}
-                                    />
                                 ) : (
-                                    <UserRound size={24} />
+                                    <Avatar
+                                        src={
+                                            getSharedAvatar(conversation.name) ||
+                                            conversation.avatar ||
+                                            ""
+                                        }
+                                        alt={conversation.name}
+                                        className="chat-header-avatar-img"
+                                    />
                                 )}
 
                                 {Number(conversation.type) === 0 &&
@@ -1320,15 +1318,11 @@ function ChatWindow({
                                                             background: "transparent",
                                                         }}
                                                     >
-                                                        {senderAvatar ? (
-                                                            <img
-                                                                src={senderAvatar}
-                                                                alt={item.senderId}
-                                                                className="message-avatar-img"
-                                                            />
-                                                        ) : (
-                                                            item.senderId?.charAt(0).toUpperCase() || "?"
-                                                        )}
+                                                        <Avatar
+                                                            src={senderAvatar}
+                                                            alt={item.senderId || "User"}
+                                                            className="message-avatar-img"
+                                                        />
 
                                                         {presenceByUser[item.senderId] === true && (
                                                             <span className="online-indicator"></span>
