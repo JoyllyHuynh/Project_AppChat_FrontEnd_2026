@@ -6,10 +6,10 @@ import { getConversationLabelData, saveConversationLabelData, generateLabelId, }
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
 import { checkUserExist } from "../../features/user/services/userSocketService";
-import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, removeRoomData } from "../../features/chat/chatSlice";
+import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage} from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
-import { joinRoom, getPeopleChatMessages, getRoomChatMessages, outRoom, deleteRoom } from "../../features/chat/services/chatSocketService";
+import { joinRoom, getPeopleChatMessages, getRoomChatMessages, outRoom } from "../../features/chat/services/chatSocketService";
 import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
 import { useLocation, useNavigate } from "react-router-dom";
 import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted } from "../../features/chat/services/mutedConversationService";
@@ -29,6 +29,41 @@ import { PROFILE_ROOM, parseProfileMessage } from "../../features/chat/services/
 const HIDDEN_ROOMS = new Set(
     [AVATAR_ROOM, PROFILE_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
 );
+
+const getDeletedRoomsKey = (user) =>
+    `webchat_deleted_rooms_${String(user || "guest").trim().toLowerCase() || "guest"}`;
+
+const loadDeletedRooms = (user) => {
+    try {
+        const raw = localStorage.getItem(getDeletedRoomsKey(user));
+        const parsed = raw ? JSON.parse(raw) : [];
+        return new Set(
+            Array.isArray(parsed)
+                ? parsed.map((name) => String(name || "").trim().toLowerCase()).filter(Boolean)
+                : []
+        );
+    } catch {
+        return new Set();
+    }
+};
+
+const addDeletedRoom = (user, roomName) => {
+    const normalized = String(roomName || "").trim().toLowerCase();
+    if (!normalized || String(user || "guest").trim().toLowerCase() === "guest") return;
+
+    const current = loadDeletedRooms(user);
+    current.add(normalized);
+    localStorage.setItem(getDeletedRoomsKey(user), JSON.stringify([...current]));
+};
+
+const removeDeletedRoom = (user, roomName) => {
+    const normalized = String(roomName || "").trim().toLowerCase();
+    if (!normalized || String(user || "guest").trim().toLowerCase() === "guest") return;
+
+    const current = loadDeletedRooms(user);
+    current.delete(normalized);
+    localStorage.setItem(getDeletedRoomsKey(user), JSON.stringify([...current]));
+};
 const EMPTY_AVATARS = {};
 
 const parseMessageDate = (value) => {
@@ -256,55 +291,6 @@ function MainLayout() {
                 error?.message ||
                 "Room not found, or you are not a member (or you are the room owner)"
             );
-        }
-    };
-
-    const handleDeleteRoom = async (roomName) => {
-        const trimmedName = String(roomName || "").trim();
-        if (!trimmedName) return;
-
-        try {
-            const result = await deleteRoom(trimmedName);
-            const normalizedTarget = trimmedName.toLowerCase();
-
-            dispatch(removeRoomData(trimmedName));
-
-            setConversations((prev) => {
-                const next = prev.filter(
-                    (conv) =>
-                        !(
-                            Number(conv.type) === 1 &&
-                            String(conv.name || "").trim().toLowerCase() ===
-                            normalizedTarget
-                        )
-                );
-
-                const removedActive = prev.some(
-                    (conv) =>
-                        String(conv.id) === String(activeIdRef.current) &&
-                        Number(conv.type) === 1 &&
-                        String(conv.name || "").trim().toLowerCase() ===
-                        normalizedTarget
-                );
-
-                if (removedActive) {
-                    activeIdRef.current = null;
-                    setActiveId(null);
-                }
-
-                return next;
-            });
-
-            requestedRoomMembersRef.current.delete(trimmedName);
-
-            alert(
-                result?.deletedOnServer
-                    ? "Group deleted successfully!"
-                    : "Group removed from your chat list successfully!"
-            );
-        } catch (error) {
-            console.error("[DELETE_ROOM] Failed:", error);
-            alert(error?.message || "Unable to delete this group.");
         }
     };
 
@@ -1630,7 +1616,6 @@ function MainLayout() {
                 pinnedConversations={pinnedConversations}
                 onTogglePinConversation={handleTogglePinConversation}
                 onLeaveRoom={handleLeaveRoom}
-                onDeleteRoom={handleDeleteRoom}
             />
 
         </div>

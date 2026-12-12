@@ -5,11 +5,9 @@ import {
   Pin,
   PinOff,
   UserPlus,
-  Trash2,
   ChevronDown,
   ChevronUp,
   Users,
-  UserRound,
   Pencil,
   Check,
   X,
@@ -63,7 +61,6 @@ export const ChatInfoPanel = ({
   onRemoveMember,
   onRenameRoom,
   onLeaveRoom,
-  onDeleteRoom,
   isMessageSearchOpen = false,
   messageSearchQuery = '',
   messageSearchResults = [],
@@ -94,7 +91,6 @@ export const ChatInfoPanel = ({
   const displayName = roomName || (isGroup ? 'Group chat' : 'User');
   const [isMembersOpen, setIsMembersOpen] = useState(true);
   const [isLeavingRoom, setIsLeavingRoom] = useState(false);
-  const [isDeletingRoom, setIsDeletingRoom] = useState(false);
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState(roomName || '');
@@ -139,22 +135,6 @@ export const ChatInfoPanel = ({
       await onLeaveRoom(roomName);
     } finally {
       setIsLeavingRoom(false);
-    }
-  };
-
-  const handleDeleteGroupClick = async () => {
-    if (!onDeleteRoom || isDeletingRoom) return;
-
-    const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${displayName}"? This action cannot be undone.`
-    );
-    if (!confirmed) return;
-
-    try {
-      setIsDeletingRoom(true);
-      await onDeleteRoom(roomName);
-    } finally {
-      setIsDeletingRoom(false);
     }
   };
 
@@ -545,36 +525,7 @@ export const ChatInfoPanel = ({
                     <span>Add member</span>
                   </button>
 
-                  {isCurrentUserOwner ? (
-                    <button
-                      type="button"
-                      className="chat-action-btn-item"
-                      title="Delete group"
-                      disabled={isDeletingRoom || !onDeleteRoom}
-                      onClick={handleDeleteGroupClick}
-                      style={{
-                        color: '#ef4444',
-                        opacity: isDeletingRoom ? 0.6 : 1,
-                        cursor:
-                          isDeletingRoom || !onDeleteRoom
-                            ? 'not-allowed'
-                            : 'pointer',
-                      }}
-                    >
-                      <div
-                        className="chat-action-icon"
-                        style={{
-                          backgroundColor: 'rgba(239, 68, 68, 0.14)',
-                          color: '#ef4444',
-                        }}
-                      >
-                        <Trash2 size={18} />
-                      </div>
-                      <span>
-                        {isDeletingRoom ? 'Deleting...' : 'Delete group'}
-                      </span>
-                    </button>
-                  ) : (
+                  {!isCurrentUserOwner && (
                     <button
                       type="button"
                       className="chat-action-btn-item"
