@@ -20,6 +20,7 @@ import {
 import '../../../styles/chat-info-panel.css';
 import { useSelector } from 'react-redux';
 import { createPortal } from 'react-dom';
+import Avatar from "../../../components/common/Avatar";
 
 const EMPTY_AVATARS = {};
 
@@ -412,19 +413,19 @@ export const ChatInfoPanel = ({
         <>
           <div className="chat-info-main">
             {isGroup ? (
-              <div className="chat-info-avatar-group">
-                <Users size={32} color="#0068ff" />
-              </div>
-            ) : avatar ? (
-              <img
-                src={avatar}
-                alt={displayName}
-                className="chat-info-avatar-img"
-              />
+                <div className="chat-info-avatar-group">
+                    <Users size={32} color="#0068ff" />
+                </div>
             ) : (
-              <div className="chat-info-avatar-group">
-                <UserRound size={32} color="#0068ff" />
-              </div>
+                <Avatar
+                    src={
+                        avatarByUser[
+                            String(username || "").trim().toLowerCase()
+                        ] || avatar
+                    }
+                    alt={displayName}
+                    className="chat-info-avatar-img"
+                />
             )}
 
             {isEditingName ? (
@@ -635,9 +636,9 @@ export const ChatInfoPanel = ({
                   ) : (
                     sortedMembers.map((member, index) => {
                       const memberName =
-                        typeof member === 'string'
+                      typeof member === 'string'
                           ? member
-                          : member.name || member.username || '';
+                          : member.username || member.userName || member.name || '';
                       const memberStatus = getMemberStatus(member);
                       const isOnline = memberStatus === 'online';
                       const owner = isOwnerMember(member, roomOwner, members);
@@ -649,18 +650,14 @@ export const ChatInfoPanel = ({
                         >
                           <div className="member-info">
                             <div className="member-avatar-wrap">
-                              <img
-                                src={
-                                  avatarByUser[
-                                    String(memberName).trim().toLowerCase()
-                                  ] ||
-                                  member?.avatar ||
-                                  `https://i.pravatar.cc/150?u=${encodeURIComponent(
-                                    memberName
-                                  )}`
-                                }
-                                alt="avatar"
-                                className="member-avatar"
+                              <Avatar
+                                  src={
+                                      avatarByUser[
+                                          String(memberName || "").trim().toLowerCase()
+                                      ] || member?.avatar || member?.avatarUrl
+                                  }
+                                  alt={memberName || "Member"}
+                                  className="member-avatar"
                               />
                               <span
                                 className={`member-status-dot ${
@@ -740,17 +737,11 @@ export const ChatInfoPanel = ({
 
               <div className="message-info-body">
                 <div className="message-info-sender">
-                  {avatarByUser[profileKey] ? (
-                    <img
-                      src={avatarByUser[profileKey]}
-                      alt={username}
+                  <Avatar
+                      src={avatarByUser[profileKey] || ""}
+                      alt={username || "User"}
                       className="message-info-avatar"
-                    />
-                  ) : (
-                    <div className="message-info-avatar message-avatar-fallback">
-                      {username?.charAt(0).toUpperCase() || '?'}
-                    </div>
-                  )}
+                  />
                   <div className="message-info-sender-details">
                     <p className="message-info-name">
                       {sharedProfile?.fullName || username}

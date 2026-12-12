@@ -576,7 +576,7 @@ function MainLayout() {
                 id: trimmedName,
                 name: trimmedName,
                 type: 0,
-                avatar: `https://i.pravatar.cc/150?u=${encodeURIComponent(trimmedName)}`,
+                avatar: "",
                 status: null,
                 time: "",
                 lastMessage: "",
@@ -1206,11 +1206,7 @@ function MainLayout() {
                         id: user.id ?? name,
                         name,
                         type,
-                        avatar:
-                            user.avatar ||
-                            `https://i.pravatar.cc/150?u=${encodeURIComponent(
-                                user.id ?? name
-                            )}`,
+                        avatar: user.avatar || user.avatarUrl || "",
                         status: null,
                         time: messageDate
                             ? messageDate.toLocaleTimeString("en-US", {
@@ -1620,7 +1616,10 @@ function MainLayout() {
                     id: authUser?.username,
                     username: authUser?.username,
                     name: authUser?.fullName || authUser?.username,
-                    avatar: authUser?.avatarUrl || "",
+                    avatar:
+                        avatarByUser[username] ||
+                        authUser?.avatarUrl ||
+                        "",
                 }}
                 onSendMessage={handleSendMessage}
                 conversations={conversationsWithStatus}

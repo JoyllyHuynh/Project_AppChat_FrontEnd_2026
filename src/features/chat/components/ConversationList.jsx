@@ -12,6 +12,7 @@ import {
 import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { searchServerUsers } from "../../user/userSlice";
+import Avatar from "../../../components/common/Avatar";
 
 const DEFAULT_LABEL_COLOR = "#3B82F6";
 
@@ -76,6 +77,13 @@ function ConversationList({
         serverSearchLoading,
         serverSearchError,
     } = useSelector((state) => state.user);
+
+    const avatarByUser = useSelector(
+        (state) => state.avatar?.byUser ?? {}
+    );
+
+    const getSharedAvatar = (username) =>
+        avatarByUser[String(username || "").trim().toLowerCase()];
 
     const [showSearchResults, setShowSearchResults] = useState(false);
 
@@ -377,14 +385,20 @@ function ConversationList({
                                         }
                                     }}
                                 >
-                                    <div className={`conversation-avatar ${Number(item.type) === 1 ? "group-avatar" : ""
-                                        }`}>
+                                    
+                                    <div className={`conversation-avatar ${Number(item.type) === 1 ? "group-avatar" : ""}`}>
                                         {Number(item.type) === 1 ? (
                                             <Users size={23} />
                                         ) : (
-                                            <span>
-                                                {item.name?.charAt(0)?.toUpperCase()}
-                                            </span>
+                                            <Avatar
+                                                src={
+                                                    getSharedAvatar(item.name) ||
+                                                    item.avatar ||
+                                                    item.avatarUrl ||
+                                                    ""
+                                                }
+                                                alt={item.name || "User"}
+                                            />
                                         )}
                                     </div>
 
@@ -431,9 +445,14 @@ function ConversationList({
                                             {Number(conversation.type) === 1 ? (
                                                 <Users size={23} />
                                             ) : (
-                                                <img
-                                                    src={conversation.avatar}
-                                                    alt={conversation.customName || conversation.name}
+                                                <Avatar
+                                                    src={
+                                                        getSharedAvatar(conversation.name) ||
+                                                        conversation.avatar ||
+                                                        conversation.avatarUrl ||
+                                                        ""
+                                                    }
+                                                    alt={conversation.customName || conversation.name || "User"}
                                                 />
                                             )}
 
