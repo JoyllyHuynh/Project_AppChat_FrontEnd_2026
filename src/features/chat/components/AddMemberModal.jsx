@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Search } from 'lucide-react';
 import { getUserList } from '../services/chatSocketService';
 import '../../../styles/add-member-modal.css';
+import Avatar from "../../../components/common/Avatar";
 
 export const AddMemberModal = ({ isOpen, onClose, onAddMembers, existingMembers = [] }) => {
     const [contacts, setContacts] = useState([]);
@@ -110,9 +111,9 @@ export const AddMemberModal = ({ isOpen, onClose, onAddMembers, existingMembers 
                                     className={`add-member-item ${isChecked ? 'selected' : ''}`}
                                 >
                                     <div className="add-member-user-info">
-                                        <img
-                                            src={contact.avatar || `https://i.pravatar.cc/150?u=${encodeURIComponent(name)}`}
-                                            alt="avatar"
+                                        <Avatar
+                                            src={contact.avatar || contact.avatarUrl || ""}
+                                            alt={name || "User"}
                                             className="add-member-avatar"
                                         />
                                         <span className="add-member-name">{name}</span>

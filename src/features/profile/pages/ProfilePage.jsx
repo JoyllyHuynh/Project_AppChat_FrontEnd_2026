@@ -173,12 +173,13 @@ function ProfilePage() {
 
                 <div className="profile-grid">
                     <section className="card profile-side">
-                        <Avatar
-                            name={user.fullName}
-                            src={user.avatar}
-                            size={112}
-                            status={user.status}
-                        />
+                        <div className="profile-avatar-large">
+                            <Avatar
+                                src={user.avatar}
+                                alt={user.fullName || "User"}
+                                className="profile-avatar-large-img"
+                            />
+                        </div>
                         <h2>{user.fullName}</h2>
                         <span className="muted">@{user.username}</span>
 
