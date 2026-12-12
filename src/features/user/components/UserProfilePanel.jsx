@@ -1,4 +1,5 @@
 import React from 'react';
+import Avatar from "../../../components/common/Avatar";
 import {
     X,
     Phone,
@@ -59,16 +60,14 @@ const UserProfilePanel = ({
                     <div className="zalo-profile-user-section">
 
                         <div className="zalo-profile-avatar-container">
-                            <img
+                            <Avatar
                                 src={
                                     sharedAvatar ||
                                     user.avatar ||
                                     user.avatarUrl ||
-                                    `https://i.pravatar.cc/150?u=${encodeURIComponent(
-                                        user.id || user.name || 'user'
-                                    )}`
+                                    ""
                                 }
-                                alt={user.name || user.username || 'User'}
+                                alt={user.name || user.username || "User"}
                             />
                         </div>
 

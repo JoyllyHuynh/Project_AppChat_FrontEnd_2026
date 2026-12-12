@@ -3,7 +3,6 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import Sidebar from '../../../components/layout/Sidebar';
 import { FriendSubSidebar } from '../components/FriendSubSidebar';
 import FriendList from '../components/FriendList';
-import FriendRequests from '../components/FriendRequests';
 import GroupList from '../components/GroupList';
 import GroupInvites from '../components/GroupInvites';
 
@@ -30,7 +29,6 @@ export const FriendPage = () => {
       <Routes>
         <Route path="/" element={<Navigate to="list" replace />} />
         <Route path="list" element={<FriendList />} />
-        <Route path="requests" element={<FriendRequests />} />
         <Route path="groups" element={<GroupList />} />
         <Route path="invites" element={<GroupInvites />} />
       </Routes>

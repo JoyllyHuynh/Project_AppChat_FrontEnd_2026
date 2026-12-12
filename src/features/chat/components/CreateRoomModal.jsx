@@ -3,6 +3,7 @@ import { X, Camera, Search } from 'lucide-react';
 import { getUserList, createChatRoom, sendPeopleChatMessage } from '../services/chatSocketService';
 import { encodeGroupInviteMessage, createGroupInvite } from '../services/groupInviteService';
 import '../../../styles/create-room-modal.css';
+import Avatar from "../../../components/common/Avatar";
 
 export const CreateRoomModal = ({ isOpen, onClose, onSuccess }) => {
   const [roomName, setRoomName] = useState('');
@@ -152,12 +153,12 @@ export const CreateRoomModal = ({ isOpen, onClose, onSuccess }) => {
                   onClick={() => handleToggleMember(user.name)}
                 >
                   <div className="zalo-contact-info">
-                    <img
-                      src={user.avatar || `https://i.pravatar.cc/150?u=${encodeURIComponent(user.name)}`}
-                      alt={user.name}
-                      className="zalo-contact-avatar"
-                    />
-                    <span className="zalo-contact-name">{user.name}</span>
+                      <Avatar
+                          src={user.avatar || user.avatarUrl || ""}
+                          alt={user.name || "User"}
+                          className="zalo-contact-avatar"
+                      />
+                      <span className="zalo-contact-name">{user.name}</span>
                   </div>
                   <input
                     type="checkbox"

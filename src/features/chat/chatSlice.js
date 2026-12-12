@@ -271,6 +271,16 @@ const chatSlice = createSlice({
             delete state.loadingByUser[name];
             delete state.errorByUser[name];
         },
+        removeRoomData: (state, action) => {
+            const name = action.payload;
+            if (!name) return;
+
+            delete state.messagesByRoom[name];
+            delete state.membersByRoom[name];
+            delete state.loadingByRoom[name];
+            delete state.errorByRoom[name];
+            delete state.ownerByRoom[name];
+        },
 
         receiveChatMessage: (state, action) => {
             const { conversationName, message } = action.payload;
@@ -440,6 +450,7 @@ export const {
     clearChatMessages,
     receiveChatMessage,
     receiveRoomChatMessage,
+    removeRoomData,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;

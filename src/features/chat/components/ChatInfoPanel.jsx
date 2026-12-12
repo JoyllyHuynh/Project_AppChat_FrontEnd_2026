@@ -5,11 +5,9 @@ import {
   Pin,
   PinOff,
   UserPlus,
-  Settings,
   ChevronDown,
   ChevronUp,
   Users,
-  UserRound,
   Pencil,
   Check,
   X,
@@ -20,6 +18,7 @@ import {
 import '../../../styles/chat-info-panel.css';
 import { useSelector } from 'react-redux';
 import { createPortal } from 'react-dom';
+import Avatar from "../../../components/common/Avatar";
 
 const EMPTY_AVATARS = {};
 
@@ -86,7 +85,8 @@ export const ChatInfoPanel = ({
   const profileKey = String(username || '').trim().toLowerCase();
   const sharedProfile = useSelector((state) => state.profiles?.byUser?.[profileKey]);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  useEffect(() => {setIsProfileOpen(false);}, [username]);
+  useEffect(() => { setIsProfileOpen(false); }, [username]);
+
   const isGroup = Number(conversationType) === 1;
   const displayName = roomName || (isGroup ? 'Group chat' : 'User');
   const [isMembersOpen, setIsMembersOpen] = useState(true);
@@ -395,16 +395,16 @@ export const ChatInfoPanel = ({
               <div className="chat-info-avatar-group">
                 <Users size={32} color="#0068ff" />
               </div>
-            ) : avatar ? (
-              <img
-                src={avatar}
+            ) : (
+              <Avatar
+                src={
+                  avatarByUser[
+                  String(username || "").trim().toLowerCase()
+                  ] || avatar
+                }
                 alt={displayName}
                 className="chat-info-avatar-img"
               />
-            ) : (
-              <div className="chat-info-avatar-group">
-                <UserRound size={32} color="#0068ff" />
-              </div>
             )}
 
             {isEditingName ? (
@@ -468,7 +468,7 @@ export const ChatInfoPanel = ({
             )}
 
             <div
-              className={`chat-info-actions ${isGroup ? '' : 'chat-info-actions-direct'
+              className={`chat-info-actions ${!isGroup || isCurrentUserOwner ? 'chat-info-actions-direct' : ''
                 }`}
             >
               <button
@@ -494,17 +494,21 @@ export const ChatInfoPanel = ({
                 </div>
                 <span>{isPinned ? 'Unpin' : 'Pin'}</span>
               </button>
+
               {!isGroup && (
-                  <button
-                      type="button"
-                      className="chat-action-btn-item"
-                      title="View profile"
-                      onClick={() => setIsProfileOpen(true)}
-                  >
-                    <div className="chat-action-icon"><Info size={18} /></div>
-                    <span>Info</span>
-                  </button>
+                <button
+                  type="button"
+                  className="chat-action-btn-item"
+                  title="View profile"
+                  onClick={() => setIsProfileOpen(true)}
+                >
+                  <div className="chat-action-icon">
+                    <Info size={18} />
+                  </div>
+                  <span>Info</span>
+                </button>
               )}
+
               {isGroup && (
                 <>
                   <button
@@ -519,16 +523,34 @@ export const ChatInfoPanel = ({
                     <span>Add member</span>
                   </button>
 
-                  <button
-                    type="button"
-                    className="chat-action-btn-item"
-                    title="Manage group"
-                  >
-                    <div className="chat-action-icon">
-                      <Settings size={18} />
-                    </div>
-                    <span>Manage</span>
-                  </button>
+                  {!isCurrentUserOwner && (
+                    <button
+                      type="button"
+                      className="chat-action-btn-item"
+                      title="Leave group"
+                      disabled={isLeavingRoom || !onLeaveRoom}
+                      onClick={handleLeaveGroupClick}
+                      style={{
+                        color: '#ef4444',
+                        opacity: isLeavingRoom ? 0.6 : 1,
+                        cursor:
+                          isLeavingRoom || !onLeaveRoom
+                            ? 'not-allowed'
+                            : 'pointer',
+                      }}
+                    >
+                      <div
+                        className="chat-action-icon"
+                        style={{
+                          backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                          color: '#ef4444',
+                        }}
+                      >
+                        <LogOut size={18} />
+                      </div>
+                      <span>{isLeavingRoom ? 'Leaving...' : 'Leave group'}</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -565,26 +587,25 @@ export const ChatInfoPanel = ({
                       const memberName =
                         typeof member === 'string'
                           ? member
-                          : member.name || member.username || '';
+                          : member.username || member.userName || member.name || '';
                       const memberStatus = getMemberStatus(member);
                       const isOnline = memberStatus === 'online';
                       const owner = isOwnerMember(member, roomOwner, members);
 
                       return (
-                        <div key={member.id || memberName || index} className="member-item">
+                        <div
+                          key={member.id || memberName || index}
+                          className="member-item"
+                        >
                           <div className="member-info">
                             <div className="member-avatar-wrap">
-                              <img
+                              <Avatar
                                 src={
                                   avatarByUser[
-                                  String(memberName).trim().toLowerCase()
-                                  ] ||
-                                  member?.avatar ||
-                                  `https://i.pravatar.cc/150?u=${encodeURIComponent(
-                                    memberName
-                                  )}`
+                                  String(memberName || "").trim().toLowerCase()
+                                  ] || member?.avatar || member?.avatarUrl
                                 }
-                                alt="avatar"
+                                alt={memberName || "Member"}
                                 className="member-avatar"
                               />
                               <span
@@ -614,7 +635,9 @@ export const ChatInfoPanel = ({
                                     fontWeight: 600,
                                     padding: '1px 6px',
                                     borderRadius: '999px',
-                                    backgroundColor: owner ? '#fef3c7' : '#f3f4f6',
+                                    backgroundColor: owner
+                                      ? '#fef3c7'
+                                      : '#f3f4f6',
                                     color: owner ? '#b45309' : '#4b5563',
                                   }}
                                 >
@@ -634,42 +657,6 @@ export const ChatInfoPanel = ({
                       );
                     })
                   )}
-
-                  {!isCurrentUserOwner && onLeaveRoom && (
-                    <div
-                      className="chat-info-leave-wrapper"
-                      style={{
-                        marginTop: '14px',
-                        paddingTop: '12px',
-                        borderTop: '1px solid rgba(156, 163, 175, 0.25)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className="chat-info-leave-btn"
-                        disabled={isLeavingRoom}
-                        onClick={handleLeaveGroupClick}
-                        style={{
-                          width: '100%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '8px',
-                          padding: '9px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid rgba(239, 68, 68, 0.35)',
-                          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                          color: '#ef4444',
-                          fontWeight: 600,
-                          fontSize: '13px',
-                          cursor: isLeavingRoom ? 'not-allowed' : 'pointer',
-                        }}
-                      >
-                        <LogOut size={16} />
-                        <span>{isLeavingRoom ? 'Leaving...' : 'Leave group'}</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -677,56 +664,71 @@ export const ChatInfoPanel = ({
         </>
       )}
 
-      {isProfileOpen && createPortal(
-          <div className="message-info-overlay" onClick={() => setIsProfileOpen(false)}>
-            <div className="message-info-modal" onClick={(e) => e.stopPropagation()}>
+      {isProfileOpen &&
+        createPortal(
+          <div
+            className="message-info-overlay"
+            onClick={() => setIsProfileOpen(false)}
+          >
+            <div
+              className="message-info-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="message-info-header">
                 <h3>Profile</h3>
-                <button type="button" onClick={() => setIsProfileOpen(false)}>×</button>
+                <button type="button" onClick={() => setIsProfileOpen(false)}>
+                  ×
+                </button>
               </div>
 
               <div className="message-info-body">
                 <div className="message-info-sender">
-                  {avatarByUser[profileKey] ? (
-                      <img src={avatarByUser[profileKey]} alt={username} className="message-info-avatar" />
-                  ) : (
-                      <div className="message-info-avatar message-avatar-fallback">
-                        {username?.charAt(0).toUpperCase() || '?'}
-                      </div>
-                  )}
+                  <Avatar
+                    src={avatarByUser[profileKey] || ""}
+                    alt={username || "User"}
+                    className="message-info-avatar"
+                  />
                   <div className="message-info-sender-details">
-                    <p className="message-info-name">{sharedProfile?.fullName || username}</p>
+                    <p className="message-info-name">
+                      {sharedProfile?.fullName || username}
+                    </p>
                     <span>@{username}</span>
                   </div>
                 </div>
 
                 {sharedProfile ? (
-                    <>
-                      <div className="message-info-field">
-                        <span>Email</span>
-                        <p className="message-info-content">{sharedProfile.email || 'Not set'}</p>
-                      </div>
-                      <div className="message-info-field">
-                        <span>Phone</span>
-                        <p className="message-info-content">{sharedProfile.phone || 'Not set'}</p>
-                      </div>
-                      <div className="message-info-field">
-                        <span>Bio</span>
-                        <p className="message-info-content">{sharedProfile.bio || 'Not set'}</p>
-                      </div>
-                    </>
-                ) : (
+                  <>
                     <div className="message-info-field">
+                      <span>Email</span>
                       <p className="message-info-content">
-                        This user hasn’t shared their profile yet.
+                        {sharedProfile.email || 'Not set'}
                       </p>
                     </div>
+                    <div className="message-info-field">
+                      <span>Phone</span>
+                      <p className="message-info-content">
+                        {sharedProfile.phone || 'Not set'}
+                      </p>
+                    </div>
+                    <div className="message-info-field">
+                      <span>Bio</span>
+                      <p className="message-info-content">
+                        {sharedProfile.bio || 'Not set'}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <div className="message-info-field">
+                    <p className="message-info-content">
+                      This user hasn’t shared their profile yet.
+                    </p>
+                  </div>
                 )}
               </div>
             </div>
           </div>,
           document.body
-      )}
+        )}
     </div>
   );
 };

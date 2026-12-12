@@ -6,7 +6,7 @@ import { getConversationLabelData, saveConversationLabelData, generateLabelId, }
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
 import { checkUserExist } from "../../features/user/services/userSocketService";
-import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
+import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage} from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
 import { joinRoom, getPeopleChatMessages, getRoomChatMessages, outRoom } from "../../features/chat/services/chatSocketService";
@@ -29,6 +29,41 @@ import { PROFILE_ROOM, parseProfileMessage } from "../../features/chat/services/
 const HIDDEN_ROOMS = new Set(
     [AVATAR_ROOM, PROFILE_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
 );
+
+const getDeletedRoomsKey = (user) =>
+    `webchat_deleted_rooms_${String(user || "guest").trim().toLowerCase() || "guest"}`;
+
+const loadDeletedRooms = (user) => {
+    try {
+        const raw = localStorage.getItem(getDeletedRoomsKey(user));
+        const parsed = raw ? JSON.parse(raw) : [];
+        return new Set(
+            Array.isArray(parsed)
+                ? parsed.map((name) => String(name || "").trim().toLowerCase()).filter(Boolean)
+                : []
+        );
+    } catch {
+        return new Set();
+    }
+};
+
+const addDeletedRoom = (user, roomName) => {
+    const normalized = String(roomName || "").trim().toLowerCase();
+    if (!normalized || String(user || "guest").trim().toLowerCase() === "guest") return;
+
+    const current = loadDeletedRooms(user);
+    current.add(normalized);
+    localStorage.setItem(getDeletedRoomsKey(user), JSON.stringify([...current]));
+};
+
+const removeDeletedRoom = (user, roomName) => {
+    const normalized = String(roomName || "").trim().toLowerCase();
+    if (!normalized || String(user || "guest").trim().toLowerCase() === "guest") return;
+
+    const current = loadDeletedRooms(user);
+    current.delete(normalized);
+    localStorage.setItem(getDeletedRoomsKey(user), JSON.stringify([...current]));
+};
 const EMPTY_AVATARS = {};
 
 const parseMessageDate = (value) => {
@@ -527,7 +562,7 @@ function MainLayout() {
                 id: trimmedName,
                 name: trimmedName,
                 type: 0,
-                avatar: `https://i.pravatar.cc/150?u=${encodeURIComponent(trimmedName)}`,
+                avatar: "",
                 status: null,
                 time: "",
                 lastMessage: "",
@@ -1157,11 +1192,7 @@ function MainLayout() {
                         id: user.id ?? name,
                         name,
                         type,
-                        avatar:
-                            user.avatar ||
-                            `https://i.pravatar.cc/150?u=${encodeURIComponent(
-                                user.id ?? name
-                            )}`,
+                        avatar: user.avatar || user.avatarUrl || "",
                         status: null,
                         time: messageDate
                             ? messageDate.toLocaleTimeString("en-US", {
@@ -1571,7 +1602,10 @@ function MainLayout() {
                     id: authUser?.username,
                     username: authUser?.username,
                     name: authUser?.fullName || authUser?.username,
-                    avatar: authUser?.avatarUrl || "",
+                    avatar:
+                        avatarByUser[username] ||
+                        authUser?.avatarUrl ||
+                        "",
                 }}
                 onSendMessage={handleSendMessage}
                 conversations={conversationsWithStatus}
