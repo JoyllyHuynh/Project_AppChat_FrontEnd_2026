@@ -3,8 +3,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import Sidebar from '../../../components/layout/Sidebar';
 import { FriendSubSidebar } from '../components/FriendSubSidebar';
 import FriendList from '../components/FriendList';
-import FriendRequests from '../components/FriendRequests';
 import GroupList from '../components/GroupList';
+import GroupInvites from '../components/GroupInvites';
 
 export const FriendPage = () => {
   const [theme, setTheme] = useState(() => {
@@ -29,16 +29,10 @@ export const FriendPage = () => {
       <Routes>
         <Route path="/" element={<Navigate to="list" replace />} />
         <Route path="list" element={<FriendList />} />
-        <Route path="requests" element={<FriendRequests />} />
         <Route path="groups" element={<GroupList />} />
-        <Route path="invites" element={
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9fafb', color: '#6b7280' }}>
-            <h2>Group and Community Invites</h2>
-          </div>
-        } />
+        <Route path="invites" element={<GroupInvites />} />
       </Routes>
     </div>
   );
-};
-
+};  
 export default FriendPage;

@@ -53,6 +53,28 @@ export const markAllAsRead = createAsyncThunk(
     }
 );
 
+export const removeNotification = createAsyncThunk(
+    "notifications/remove",
+    async (id, { getState, rejectWithValue }) => {
+        try {
+            return await notificationService.removeNotification(id, { username: usernameOf(getState) });
+        } catch (err) {
+            return rejectWithValue(toMessage(err));
+        }
+    }
+);
+
+export const clearNotifications = createAsyncThunk(
+    "notifications/clear",
+    async (_, { getState, rejectWithValue }) => {
+        try {
+            return await notificationService.clearNotifications({ username: usernameOf(getState) });
+        } catch (err) {
+            return rejectWithValue(toMessage(err));
+        }
+    }
+);
+
 const initialState = {
     items: [],
     status: "idle",
@@ -100,6 +122,18 @@ const notificationSlice = createSlice({
                 });
             })
             .addCase(markAllAsRead.rejected, (state, action) => {
+                state.error = action.payload;
+            })
+            .addCase(removeNotification.fulfilled, (state, action) => {
+                state.items = state.items.filter((n) => n.id !== action.payload);
+            })
+            .addCase(removeNotification.rejected, (state, action) => {
+                state.error = action.payload;
+            })
+            .addCase(clearNotifications.fulfilled, (state) => {
+                state.items = [];
+            })
+            .addCase(clearNotifications.rejected, (state, action) => {
                 state.error = action.payload;
             })
             .addCase(logout.fulfilled, () => initialState)

@@ -12,6 +12,7 @@ import NotificationsPage from "../features/notifications/pages/NotificationsPage
 import ProfilePage from "../features/profile/pages/ProfilePage";
 import SettingsPage from "../features/settings/pages/SettingsPage";
 import GroupList from "../features/user/components/GroupList";
+import GroupInvites from "../features/user/components/GroupInvites";
 
 function AppRoutes() {
     return (
@@ -35,9 +36,8 @@ function AppRoutes() {
                     <Route index element={<Navigate to="/friends/list" replace />} />
                     <Route path="list" element={<FriendList />} />
                     <Route path="groups" element={<GroupList />} />
-                    <Route path="requests" element={<div style={{ flex: 1, padding: '24px' }}><h2>Friend Invitation</h2></div>} />
-                    <Route path="invites" element={<div style={{ flex: 1, padding: '24px' }}><h2>Group and Community Invites</h2></div>} />
-                </Route>
+                    <Route path="invites" element={<GroupInvites />} />                
+                    </Route>
             </Route>
 
             <Route path="*" element={<Navigate to="/chat" replace />} />

@@ -7,6 +7,8 @@ import '../../../styles/friend-list.css';
 import UserProfilePanel from "./UserProfilePanel";
 import {checkUserOnline} from "../../presence/services/presenceSocketApi.js";
 
+const EMPTY_AVATARS = {};
+
 export const FriendList = () => {
   console.log("[FRIEND LIST] Component rendered");
   const dispatch = useDispatch();
@@ -17,6 +19,9 @@ export const FriendList = () => {
     error,
     selectedUserProfile,
   } = useSelector((state) => state.user);
+
+    const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+    const getSharedAvatar = (username) => avatarByUser[String(username || "").trim().toLowerCase()];
 
   const [usersWithStatus, setUsersWithStatus] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -153,7 +158,7 @@ export const FriendList = () => {
         <div className="friend-search-wrapper">
           <input
             type="text"
-            placeholder="Tìm bạn..."
+            placeholder="Search friends..."
             value={searchTerm}
             onChange={handleSearchChange}
             className="friend-search-input"
@@ -169,7 +174,7 @@ export const FriendList = () => {
       <div className="friend-list-container">
         {usersLoading && usersWithStatus.length === 0 && (
           <p className="friend-loading-text">
-            Đang tải danh sách người dùng...
+            Loading users...
           </p>
         )}
 
@@ -182,8 +187,8 @@ export const FriendList = () => {
         {!usersLoading && !error && displayList.length === 0 && (
           <p className="friend-empty-text">
             {searchTerm.trim()
-              ? 'Không tìm thấy người dùng phù hợp.'
-              : 'Chưa có người dùng nào.'}
+              ? 'No matching users found.'
+              : 'No users yet.'}
           </p>
         )}
 
@@ -200,14 +205,15 @@ export const FriendList = () => {
                 className="friend-item"
               >
                 <div className="friend-avatar-wrapper" style={{ position: 'relative' }}>
-                  <img
-                    src={
-                      user.avatar ||
-                      `https://i.pravatar.cc/150?u=${encodeURIComponent(user.id)}`
-                    }
-                    alt={user.name}
-                    className="friend-avatar"
-                  />
+                    <img
+                        src={
+                            getSharedAvatar(user.name) ||
+                            user.avatar ||
+                            `https://i.pravatar.cc/150?u=${encodeURIComponent(user.id)}`
+                        }
+                        alt={user.name}
+                        className="friend-avatar"
+                    />
                   {/* Chấm trạng thái online/offline */}
                   <span
                     style={{
@@ -245,10 +251,10 @@ export const FriendList = () => {
                       }}
                     >
                       {user.isOnline === true
-                        ? 'Đang hoạt động'
+                        ? 'Online'
                         : user.isOnline === false
                           ? 'Offline'
-                          : 'Chưa xác định'}
+                          : 'Checking...'}
                     </span>
                   </p>
                 </div>
@@ -258,14 +264,15 @@ export const FriendList = () => {
         ))}
       </div>
 
-      {selectedUserProfile && (
-          <UserProfilePanel
-              user={selectedUserProfile}
-              onClose={() => dispatch(setSelectedUserProfile(null))}
-              sentRequests={sentRequests}
-              onSendFriendRequest={handleSendFriendRequest}
-          />
-      )}
+        {selectedUserProfile && (
+            <UserProfilePanel
+                user={{...selectedUserProfile, avatar: getSharedAvatar(selectedUserProfile.name)
+                        || selectedUserProfile.avatar}}
+                onClose={() => dispatch(setSelectedUserProfile(null))}
+                sentRequests={sentRequests}
+                onSendFriendRequest={handleSendFriendRequest}
+            />
+        )}
     </aside>
   );
 };

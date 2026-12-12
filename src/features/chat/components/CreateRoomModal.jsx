@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Camera, Search } from 'lucide-react';
-import { getUserList, createChatRoom } from '../services/chatSocketService';
+import { getUserList, createChatRoom, sendPeopleChatMessage } from '../services/chatSocketService';
+import { encodeGroupInviteMessage, createGroupInvite } from '../services/groupInviteService';
 import '../../../styles/create-room-modal.css';
 
 export const CreateRoomModal = ({ isOpen, onClose, onSuccess }) => {
@@ -18,7 +19,14 @@ export const CreateRoomModal = ({ isOpen, onClose, onSuccess }) => {
         try {
           const data = await getUserList();
           if (Array.isArray(data)) {
-            setContacts(data);
+            const currentUsername = JSON.parse(localStorage.getItem('user') || '{}')?.username || '';
+            const onlyUsers = data.filter((item) => {
+              const name = String(item?.name || '').trim();
+              if (!name || name === 'AVATAR_ROOM' || name === currentUsername) return false;
+              const isRoom = item?.type === 'room' || item?.type === 1 || item?.isRoom === true;
+              return !isRoom;
+            });
+            setContacts(onlyUsers);
           }
         } catch (err) {
           console.error("Lỗi tải danh sách người dùng:", err);
@@ -40,13 +48,40 @@ export const CreateRoomModal = ({ isOpen, onClose, onSuccess }) => {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (!roomName.trim()) return;
+    const cleanRoomName = roomName.trim();
+    if (!cleanRoomName) return;
 
     setLoading(true);
     try {
-      await createChatRoom(roomName.trim());
-      
-      alert(`Tạo nhóm "${roomName.trim()}" thành công!`);
+      await createChatRoom(cleanRoomName);
+
+      const currentUserObj = JSON.parse(localStorage.getItem('user') || '{}');
+      const inviterName = currentUserObj?.username || currentUserObj?.name || '';
+
+      if (selectedMembers.length > 0) {
+        for (const memberName of selectedMembers) {
+          const invitePayload = encodeGroupInviteMessage({
+            roomName: cleanRoomName,
+            invitedBy: inviterName,
+            targetUsername: memberName,
+          });
+
+          createGroupInvite({
+            targetUsername: memberName,
+            roomName: cleanRoomName,
+            invitedBy: inviterName,
+          });
+
+          try {
+            await sendPeopleChatMessage(memberName, invitePayload);
+          } catch (err) {
+            console.error(`Gửi lời mời tới ${memberName} lỗi:`, err);
+          }
+        }
+        window.dispatchEvent(new Event('group-invites-updated'));
+      }
+
+      alert(`Tạo nhóm "${cleanRoomName}" thành công!`);
       setRoomName('');
       setSelectedMembers([]);
       onSuccess && onSuccess();
@@ -127,7 +162,7 @@ export const CreateRoomModal = ({ isOpen, onClose, onSuccess }) => {
                   <input
                     type="checkbox"
                     checked={selectedMembers.includes(user.name)}
-                    onChange={() => {}}
+                    onChange={() => { }}
                     className="zalo-checkbox"
                   />
                 </div>

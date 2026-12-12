@@ -8,6 +8,9 @@ import useFlashMessage from "../../../hooks/useFlashMessage";
 import { setUserStatus, updateProfile } from "../../../store/authSlice";
 import { validateProfile } from "../../../utils/validators";
 import { resizeImageToDataUrl, validateAvatarFile } from "../../../utils/image";
+import { uploadImage } from "../../../services/cloudinaryService";
+import { publishAvatar } from "../../chat/services/avatarRoomService";
+import { publishProfile } from "../../chat/services/profileRoomService";
 
 const STATUS_OPTIONS = [
     { value: "online", label: "Online" },
@@ -31,6 +34,7 @@ function ProfilePage() {
     const [editing, setEditing] = useState(false);
     const [form, setForm] = useState(() => pickFields(user || {}));
     const [errors, setErrors] = useState({});
+    const [uploading, setUploading] = useState(false);
 
     if (!user) return null;
 
@@ -72,6 +76,12 @@ function ProfilePage() {
 
         if (updateProfile.fulfilled.match(result)) {
             setEditing(false);
+            publishProfile({
+                fullName: form.fullName,
+                email: form.email,
+                phone: form.phone,
+                bio: form.bio,
+            }).catch((error) => console.error("[PROFILE] Cannot share profile:", error));
             flash.show("success", "Profile updated.");
         } else {
             flash.show("error", result.payload || "Could not save your profile. Try again.");
@@ -89,27 +99,43 @@ function ProfilePage() {
             return;
         }
 
+        setUploading(true);
         try {
             const dataUrl = await resizeImageToDataUrl(file);
-            const result = await dispatch(updateProfile({ avatar: dataUrl }));
+            const avatarUrl = await uploadImage(dataUrl);
+            const result = await dispatch(updateProfile({ avatar: avatarUrl }));
 
-            if (updateProfile.fulfilled.match(result)) {
-                flash.show("success", "Avatar updated.");
-            } else {
+            if (!updateProfile.fulfilled.match(result)) {
                 flash.show("error", result.payload || "Could not update your avatar.");
+                return;
+            }
+
+            try {
+                await publishAvatar(avatarUrl);
+                flash.show("success", "Avatar updated.");
+            } catch (shareError) {
+                flash.show("error", "Avatar saved but could not be shared with others.");
             }
         } catch (err) {
             flash.show("error", err.message);
+        } finally {
+            setUploading(false);
         }
     };
 
     const handleAvatarRemove = async () => {
         const result = await dispatch(updateProfile({ avatar: null }));
 
-        if (updateProfile.fulfilled.match(result)) {
-            flash.show("success", "Avatar removed.");
-        } else {
+        if (!updateProfile.fulfilled.match(result)) {
             flash.show("error", result.payload || "Could not remove your avatar.");
+            return;
+        }
+
+        try {
+            await publishAvatar(null);
+            flash.show("success", "Avatar removed.");
+        } catch (shareError) {
+            flash.show("error", "Avatar removed but others may still see the old one.");
         }
     };
 

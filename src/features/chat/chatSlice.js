@@ -1,7 +1,7 @@
 
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 
-import {getPeopleChatMessages, sendPeopleChatMessage,getRoomChatMessages, getRoomMembers, sendRoomChatMessage as sendRoomChatMessageService,} from "./services/chatSocketService";
+import { getPeopleChatMessages, sendPeopleChatMessage, getRoomChatMessages, getRoomMembers, sendRoomChatMessage as sendRoomChatMessageService, } from "./services/chatSocketService";
 
 const parseMessageDate = (value) => {
     if (value == null) return null;
@@ -41,49 +41,33 @@ const getMessageTimestamp = (message) => {
         : Number.POSITIVE_INFINITY;
 };
 
+const normalizeText = (value) => String(value ?? "").trim().toLowerCase();
+const getSender = (m) => normalizeText(m.name || m.own || m.senderId);
+
 const areSameMessage = (first, second) => {
-    if (first._pending && second._pending) {
-        return false;
-    }
-    const isPendingMatch =
-        Boolean(first._pending) !== Boolean(second._pending);
+    if (first._pending && second._pending) return false;
 
-    if (isPendingMatch) {
-        const firstSender = first.name || first.own || first.senderId;
-        const secondSender = second.name || second.own || second.senderId;
+    const sameContent =
+        getSender(first) === getSender(second) &&
+        normalizeText(first.to) === normalizeText(second.to) &&
+        String(first.mes ?? "").trim() === String(second.mes ?? "").trim();
 
-        const sameContent =
-            firstSender === secondSender &&
-            first.to === second.to &&
-            first.mes === second.mes;
+    if (!sameContent) return false;
 
-        if (!sameContent) return false;
+    const isPendingMatch = Boolean(first._pending) !== Boolean(second._pending);
 
-        const firstTime = getMessageTimestamp(first);
-        const secondTime = getMessageTimestamp(second);
-
-        if (
-            !Number.isFinite(firstTime) ||
-            !Number.isFinite(secondTime)
-        ) {
-            return false;
-        }
-
-        return Math.abs(firstTime - secondTime) <= 60000;
-    }
-
-    if (hasMessageId(first) && hasMessageId(second)) {
+    if (!isPendingMatch && hasMessageId(first) && hasMessageId(second)) {
         return String(first.id) === String(second.id);
     }
 
-    return (
-        first.name === second.name &&
-        first.to === second.to &&
-        first.mes === second.mes &&
-        getMessageTimestamp(first) === getMessageTimestamp(second)
+    const diff = Math.abs(
+        getMessageTimestamp(first) - getMessageTimestamp(second)
     );
-};
 
+    if (!Number.isFinite(diff)) return false;
+
+    return diff <= (isPendingMatch ? 60000 : 10000);
+};
 
 const mergeMessages = (currentMessages, newMessages) => {
     const merged = [...currentMessages];
@@ -94,6 +78,19 @@ const mergeMessages = (currentMessages, newMessages) => {
         );
 
         if (duplicateIndex === -1) {
+            const lookalike = merged.find(
+                (c) =>
+                    c.mes === message.mes &&
+                    (c.name || c.own) === (message.name || message.own)
+            );
+            if (lookalike) {
+                console.warn("[MERGE] near-duplicate kept", {
+                    existing: lookalike,
+                    incoming: message,
+                    existingTs: getMessageTimestamp(lookalike),
+                    incomingTs: getMessageTimestamp(message),
+                });
+            }
             merged.push(message);
             return;
         }
@@ -121,10 +118,12 @@ const mergeMessages = (currentMessages, newMessages) => {
         }
     });
 
-    return merged.sort(
-        (first, second) =>
-            getMessageTimestamp(first) - getMessageTimestamp(second)
-    );
+    return merged.sort((a, b) => {
+        const ta = getMessageTimestamp(a);
+        const tb = getMessageTimestamp(b);
+        if (ta === tb) return 0;
+        return ta < tb ? -1 : 1;
+    });
 };
 
 
@@ -159,6 +158,7 @@ export const fetchRoomChatMessages = createAsyncThunk(
                 name,
                 messages: result.messages,
                 members: result.members,
+                owner: result.owner,
                 page,
             };
         } catch (error) {
@@ -175,11 +175,12 @@ export const fetchRoomMembers = createAsyncThunk(
     "chat/fetchRoomMembers",
     async ({ name }, { rejectWithValue }) => {
         try {
-            const members = await getRoomMembers(name);
+            const { members, owner } = await getRoomMembers(name);
 
             return {
                 name,
                 members,
+                owner,
             };
         } catch (error) {
             return rejectWithValue({
@@ -257,11 +258,9 @@ const chatSlice = createSlice({
         errorByRoom: {},
         sendingRoom: false,
         sendRoomError: null,
-        pinnedMessagesByUser: {},
-        editedMessagesByUser: {},
-        deletedMessagesByUser: {},
         sending: false,
         sendError: null,
+        ownerByRoom: {},
     },
 
     reducers: {
@@ -271,6 +270,16 @@ const chatSlice = createSlice({
             delete state.messagesByUser[name];
             delete state.loadingByUser[name];
             delete state.errorByUser[name];
+        },
+        removeRoomData: (state, action) => {
+            const name = action.payload;
+            if (!name) return;
+
+            delete state.messagesByRoom[name];
+            delete state.membersByRoom[name];
+            delete state.loadingByRoom[name];
+            delete state.errorByRoom[name];
+            delete state.ownerByRoom[name];
         },
 
         receiveChatMessage: (state, action) => {
@@ -293,84 +302,6 @@ const chatSlice = createSlice({
                 state.messagesByRoom[roomName] || [],
                 [message]
             );
-        },
-
-        togglePinMessage: (state, action) => {
-            const { conversationName, message } = action.payload;
-
-            if (!conversationName || !message?.id) return;
-
-            const pinnedMessages =
-                state.pinnedMessagesByUser[conversationName] || [];
-
-            const isPinned = pinnedMessages.some(
-                (item) => String(item.id) === String(message.id)
-            );
-
-            if (isPinned) {
-                state.pinnedMessagesByUser[conversationName] =
-                    pinnedMessages.filter(
-                        (item) => String(item.id) !== String(message.id)
-                    );
-            } else {
-                state.pinnedMessagesByUser[conversationName] = [
-                    ...pinnedMessages,
-                    message,
-                ];
-            }
-        },
-
-        saveEditedMessage: (state, action) => {
-            const { conversationName, messageId, content } = action.payload;
-
-            if (
-                !conversationName ||
-                messageId == null ||
-                !content?.trim()
-            ) {
-                return;
-            }
-
-            if (!state.editedMessagesByUser[conversationName]) {
-                state.editedMessagesByUser[conversationName] = {};
-            }
-
-            state.editedMessagesByUser[conversationName][messageId] = content.trim();
-
-            const pinnedMessages = state.pinnedMessagesByUser[conversationName] || [];
-
-            const pinnedMessage = pinnedMessages.find(
-                (item) => String(item.id) === String(messageId)
-            );
-
-            if (pinnedMessage) {
-                pinnedMessage.content = content.trim();
-                pinnedMessage.mes = content.trim();
-            }
-        },
-
-        deleteMessageForMe: (state, action) => {
-            const { conversationName, messageId } = action.payload;
-
-            if (!conversationName || messageId == null) return;
-
-            if (!state.deletedMessagesByUser[conversationName]) {
-                state.deletedMessagesByUser[conversationName] = [];
-            }
-
-            const deletedIds = state.deletedMessagesByUser[conversationName];
-
-            const alreadyDeleted = deletedIds.some(
-                (id) => String(id) === String(messageId)
-            );
-
-            if (!alreadyDeleted) {
-                deletedIds.push(messageId);
-            }
-
-            state.pinnedMessagesByUser[conversationName] = (
-                state.pinnedMessagesByUser[conversationName] || []
-            ).filter((item) => String(item.id) !== String(messageId));
         },
     },
 
@@ -440,7 +371,7 @@ const chatSlice = createSlice({
             })
 
             .addCase(fetchRoomChatMessages.fulfilled, (state, action) => {
-                const { name, messages, members } = action.payload;
+                const { name, messages, members, owner } = action.payload;
 
                 state.loadingByRoom[name] = false;
 
@@ -451,6 +382,10 @@ const chatSlice = createSlice({
 
                 if (Array.isArray(members)) {
                     state.membersByRoom[name] = members;
+                }
+
+                if (owner) {
+                    state.ownerByRoom[name] = owner;
                 }
 
                 state.errorByRoom[name] = null;
@@ -467,10 +402,14 @@ const chatSlice = createSlice({
             })
 
             .addCase(fetchRoomMembers.fulfilled, (state, action) => {
-                const { name, members } = action.payload;
+                const { name, members, owner } = action.payload;
 
                 state.membersByRoom[name] = members;
+                if (owner) {
+                    state.ownerByRoom[name] = owner;
+                }
             })
+
             .addCase(fetchRoomMembers.rejected, (state, action) => {
                 console.error(
                     `[Redux] Cannot load members of ${action.payload?.name}:`,
@@ -511,9 +450,7 @@ export const {
     clearChatMessages,
     receiveChatMessage,
     receiveRoomChatMessage,
-    togglePinMessage,
-    saveEditedMessage,
-    deleteMessageForMe,
+    removeRoomData,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;

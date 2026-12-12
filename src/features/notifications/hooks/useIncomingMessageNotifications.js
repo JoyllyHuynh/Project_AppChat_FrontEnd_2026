@@ -7,6 +7,10 @@ import useSettings from "../../settings/hooks/useSettings";
 import { addNotification } from "../notificationSlice";
 import { buildMessageNotification } from "../services/messageNotification";
 import { loadMutedConversations } from "../../chat/services/mutedConversationService";
+import { isAvatarRoom } from "../../chat/services/avatarRoomService";
+import { applyIncomingMessageToCache } from "../../chat/services/conversationCache";
+import { parseGroupInviteMessage } from "../../chat/services/groupInviteService";
+import { isProfileRoom } from "../../chat/services/profileRoomService";
 
 const showDesktopNotification = ({ title, body, tag }) => {
     try {
@@ -39,6 +43,11 @@ export default function useIncomingMessageNotifications() {
             const messages = Array.isArray(payload) ? payload : [payload];
             const mutedConversations = loadMutedConversations();
             messages.forEach((message) => {
+                if (isAvatarRoom(message?.to) || isProfileRoom(message?.to)) return;
+                if (!latest.current.pathname.startsWith("/chat")) {
+                    applyIncomingMessageToCache({ username, message });
+                }
+                if (parseGroupInviteMessage(message?.mes)) return;
                 const result = buildMessageNotification({
                     message,
                     username,

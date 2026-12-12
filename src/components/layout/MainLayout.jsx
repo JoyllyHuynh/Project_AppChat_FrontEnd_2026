@@ -2,23 +2,34 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "./Sidebar";
 import ConversationList from "../../features/chat/components/ConversationList";
 import ChatWindow from "../../features/chat/components/ChatWindow";
-import { getReplyDelay, createIncomingMessage, generateAutoReply, generateIncomingContent } from "../../features/chat/services/chatMockService";
-import { currentUser, initialMessages, } from "../../services/mock/chatData";
 import { getConversationLabelData, saveConversationLabelData, generateLabelId, } from "../../features/chat/services/conversationLabelService";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsers } from "../../features/user/userSlice";
-import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
+import { checkUserExist } from "../../features/user/services/userSocketService";
+import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, removeRoomData } from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
-import { joinRoom, getPeopleChatMessages, getRoomChatMessages, } from "../../features/chat/services/chatSocketService";
+import { joinRoom, getPeopleChatMessages, getRoomChatMessages, outRoom, deleteRoom } from "../../features/chat/services/chatSocketService";
 import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-    loadMutedConversations,
-    saveMutedConversations,
-    getConversationMuteKey,
-    isConversationMuted,
-} from "../../features/chat/services/mutedConversationService";
+import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted } from "../../features/chat/services/mutedConversationService";
+import { fetchAvatars, setAvatar } from "../../store/avatarSlice";
+import { AVATAR_ROOM, parseAvatarMessage } from "../../features/chat/services/avatarRoomService";
+import { fetchVisibility, setVisibility } from "../../store/visibilitySlice";
+import { parseVisibilityMessage } from "../../features/presence/services/visibilityService";
+import useVisiblePresence from "../../features/presence/hooks/useVisiblePresence";
+import { syncUnreadNotifications, markConversationNotificationsRead } from "../../features/notifications/services/offlineNotifications";
+import { fetchNotifications } from "../../features/notifications/notificationSlice";
+import useSettings from "../../features/settings/hooks/useSettings";
+import { getPinKey, loadPinnedConversations, savePinnedConversations } from "../../features/chat/services/pinnedConversationService";
+import { createGroupInvite, parseGroupInviteMessage, removeGroupInvite } from "../../features/chat/services/groupInviteService";
+import { fetchProfiles, setProfile } from "../../store/profileSlice";
+import { PROFILE_ROOM, parseProfileMessage } from "../../features/chat/services/profileRoomService";
+
+const HIDDEN_ROOMS = new Set(
+    [AVATAR_ROOM, PROFILE_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
+);
+const EMPTY_AVATARS = {};
 
 const parseMessageDate = (value) => {
     if (value == null) return null;
@@ -47,6 +58,85 @@ const parseMessageDate = (value) => {
     return null;
 };
 
+const getMessagePreview = (content) => {
+    if (typeof content === "string" && content.startsWith("__GROUP_INVITE__:")) {
+        return "Group invitation";
+    }
+
+    try {
+        const parsed = JSON.parse(content);
+
+        if (
+            parsed?.kind === "webchat_message" &&
+            parsed.version === 1
+        ) {
+            const text = String(parsed.text || "").trim();
+
+            const attachments = Array.isArray(parsed.attachments)
+                ? parsed.attachments
+                : [];
+
+            if (attachments.length === 0) {
+                return text;
+            }
+
+            const imageCount = attachments.filter(
+                (item) => item.resourceType === "image"
+            ).length;
+
+            const fileAttachments = attachments.filter(
+                (item) => item.resourceType !== "image"
+            );
+
+            const getFileExtension = (fileName) => {
+                const extension = String(fileName || "")
+                    .split(".")
+                    .pop()
+                    .toLowerCase();
+
+                return extension && extension !== fileName.toLowerCase()
+                    ? extension.toUpperCase()
+                    : "FILE";
+            };
+
+            const attachmentLabels = [];
+
+            if (imageCount > 0) {
+                attachmentLabels.push(
+                    imageCount === 1
+                        ? "[Image]"
+                        : `[${imageCount} images]`
+                );
+            }
+
+            if (fileAttachments.length === 1) {
+                const file = fileAttachments[0];
+                const fileName =
+                    file.name ||
+                    file.fileName ||
+                    file.originalFilename ||
+                    "Unnamed file";
+
+                const extension = getFileExtension(fileName);
+
+                attachmentLabels.push(
+                    `[${extension}] ${fileName}`
+                );
+            } else if (fileAttachments.length > 1) {
+                attachmentLabels.push(
+                    `[Files] ${fileAttachments.length} files`
+                );
+            }
+
+            return [text, ...attachmentLabels]
+                .filter(Boolean)
+                .join(" ");
+        }
+    } catch {
+    }
+
+    return content;
+};
 
 function MainLayout() {
 
@@ -59,10 +149,11 @@ function MainLayout() {
     const conversationStorageKey = `webchat_conversations_${username}`;
 
     const { theme, toggleTheme } = useTheme();
+    const { settings } = useSettings();
 
     const location = useLocation();
     const navigate = useNavigate();
-    
+
     const [conversations, setConversations] = useState(() => {
         try {
             const savedConversations = localStorage.getItem(
@@ -75,9 +166,13 @@ function MainLayout() {
 
             const parsedConversations = JSON.parse(savedConversations);
 
-            return Array.isArray(parsedConversations)
-                ? parsedConversations
-                : [];
+            if (!Array.isArray(parsedConversations)) return [];
+
+            return parsedConversations.map((conv) =>
+                String(conv?.lastMessage || "").includes("__GROUP_INVITE__:")
+                    ? { ...conv, lastMessage: "", unread: 0 }
+                    : conv
+            );
         } catch (error) {
             console.error("Cannot load conversations:", error);
             return [];
@@ -89,6 +184,19 @@ function MainLayout() {
         saveMutedConversations(mutedConversations);
     }, [mutedConversations]);
 
+    useEffect(() => {
+        if (!authUser?.username || conversations.length === 0) return;
+
+        const changed = syncUnreadNotifications({
+            username: authUser.username,
+            conversations,
+            isMuted: (muteKey) => isConversationMuted(muteKey, undefined, mutedConversations),
+            showPreview: settings?.messagePreview !== false,
+        });
+
+        if (changed) dispatch(fetchNotifications());
+    }, [conversations, authUser?.username, mutedConversations, settings?.messagePreview, dispatch]);
+
     const handleToggleMuteConversation = (convOrName, type) => {
         const key = getConversationMuteKey(convOrName, type);
         if (!key) return;
@@ -99,13 +207,135 @@ function MainLayout() {
                 : [...prev, key]
         );
     };
+
+    const handleLeaveRoom = async (roomName) => {
+        const trimmedName = String(roomName || "").trim();
+        if (!trimmedName) return;
+
+        try {
+            const response = await outRoom(trimmedName);
+
+            const normalizedTarget = trimmedName.toLowerCase();
+
+            setConversations((prev) => {
+                const next = prev.filter(
+                    (conv) =>
+                        !(
+                            Number(conv.type) === 1 &&
+                            String(conv.name || "").trim().toLowerCase() ===
+                            normalizedTarget
+                        )
+                );
+
+                const removedActive = prev.some(
+                    (conv) =>
+                        String(conv.id) === String(activeIdRef.current) &&
+                        Number(conv.type) === 1 &&
+                        String(conv.name || "").trim().toLowerCase() ===
+                        normalizedTarget
+                );
+
+                if (removedActive) {
+                    activeIdRef.current = null;
+                    setActiveId(null);
+                }
+
+                return next;
+            });
+
+            requestedRoomMembersRef.current.delete(trimmedName);
+
+            alert(
+                response?.mes ||
+                response?.data?.mes ||
+                "You left the room successfully!"
+            );
+        } catch (error) {
+            console.error("[OUT_ROOM] Failed:", error);
+            alert(
+                error?.message ||
+                "Room not found, or you are not a member (or you are the room owner)"
+            );
+        }
+    };
+
+    const handleDeleteRoom = async (roomName) => {
+        const trimmedName = String(roomName || "").trim();
+        if (!trimmedName) return;
+
+        try {
+            const result = await deleteRoom(trimmedName);
+            const normalizedTarget = trimmedName.toLowerCase();
+
+            dispatch(removeRoomData(trimmedName));
+
+            setConversations((prev) => {
+                const next = prev.filter(
+                    (conv) =>
+                        !(
+                            Number(conv.type) === 1 &&
+                            String(conv.name || "").trim().toLowerCase() ===
+                            normalizedTarget
+                        )
+                );
+
+                const removedActive = prev.some(
+                    (conv) =>
+                        String(conv.id) === String(activeIdRef.current) &&
+                        Number(conv.type) === 1 &&
+                        String(conv.name || "").trim().toLowerCase() ===
+                        normalizedTarget
+                );
+
+                if (removedActive) {
+                    activeIdRef.current = null;
+                    setActiveId(null);
+                }
+
+                return next;
+            });
+
+            requestedRoomMembersRef.current.delete(trimmedName);
+
+            alert(
+                result?.deletedOnServer
+                    ? "Group deleted successfully!"
+                    : "Group removed from your chat list successfully!"
+            );
+        } catch (error) {
+            console.error("[DELETE_ROOM] Failed:", error);
+            alert(error?.message || "Unable to delete this group.");
+        }
+    };
+
+    const [pinnedConversations, setPinnedConversations] = useState(() =>
+        loadPinnedConversations(authUser?.username)
+    );
+
+    useEffect(() => {
+        setPinnedConversations(loadPinnedConversations(authUser?.username));
+    }, [authUser?.username]);
+
+    const handleTogglePinConversation = (conversation) => {
+        const key = getPinKey(conversation);
+        if (!key) return;
+
+        setPinnedConversations((prev) => {
+            const next = prev.includes(key)
+                ? prev.filter((item) => item !== key)
+                : [key, ...prev];
+            savePinnedConversations(authUser?.username, next);
+            return next;
+        });
+    };
+
     const [activeId, setActiveId] = useState(null);
 
     const activeIdRef = useRef(activeId);
 
     const requestedRoomMembersRef = useRef(new Set());
 
-    const [messages, setMessages] = useState(initialMessages);
+    const handleNavigationRef = useRef(null);
 
     const [labelData, setLabelData] = useState(() => ({
         owner: username,
@@ -144,6 +374,17 @@ function MainLayout() {
         }
     }, [conversations, conversationStorageKey, username]);
 
+    const markNotificationsRead = (conversation) => {
+        if (!conversation || !authUser?.username) return;
+
+        const changed = markConversationNotificationsRead({
+            username: authUser.username,
+            conversation,
+        });
+
+        if (changed) dispatch(fetchNotifications());
+    };
+
     const handleSelectConversation = (id) => {
         activeIdRef.current = id;
         setActiveId(id);
@@ -166,6 +407,7 @@ function MainLayout() {
         );
 
         if (!selectedConversation) return;
+        markNotificationsRead(selectedConversation);
 
         if (Number(selectedConversation.type) === 1) {
             dispatch(
@@ -185,49 +427,110 @@ function MainLayout() {
     };
 
     useEffect(() => {
-        const targetName = location.state?.selectedConversationName;
+        const targetName = String(location.state?.selectedConversationName || "").trim();
         const targetType = location.state?.type;
 
-        if (!targetName || conversations.length === 0) return;
+        if (!targetName) return;
+        if (handleNavigationRef.current === location.key) return;
 
         const matchedConversation = conversations.find(
             (item) =>
                 String(item.name || "").trim().toLowerCase() ===
-                String(targetName).trim().toLowerCase() &&
+                targetName.toLowerCase() &&
                 (targetType === undefined || Number(item.type) === Number(targetType))
         );
 
-        if (!matchedConversation) return;
+        if (matchedConversation) {
+            handleNavigationRef.current = location.key;
+            markNotificationsRead(matchedConversation);
 
-        activeIdRef.current = matchedConversation.id;
-        setActiveId(matchedConversation.id);
+            activeIdRef.current = matchedConversation.id;
+            setActiveId(matchedConversation.id);
 
-        setConversations((prev) =>
-            prev.map((item) =>
-                String(item.id) === String(matchedConversation.id)
-                    ? { ...item, unread: 0 }
-                    : item
-            )
-        );
+            setConversations((prev) =>
+                prev.map((item) =>
+                    String(item.id) === String(matchedConversation.id)
+                        ? { ...item, unread: 0, lastReadAt: Date.now() }
+                        : item
+                )
+            );
 
-        if (Number(matchedConversation.type) === 1) {
+            if (Number(matchedConversation.type) === 1) {
+                requestedRoomMembersRef.current.delete(matchedConversation.name);
+                dispatch(fetchRoomMembers({ name: matchedConversation.name }));
+                dispatch(
+                    fetchRoomChatMessages({
+                        name: matchedConversation.name,
+                        page: 1,
+                    })
+                );
+            } else {
+                dispatch(
+                    fetchChatMessages({
+                        name: matchedConversation.name,
+                        page: 1,
+                    })
+                );
+            }
+
+            navigate(location.pathname, { replace: true, state: null });
+            return;
+        }
+        if (Number(targetType) === 1) {
+            handleNavigationRef.current = location.key;
+
+            const newRoomConversation = {
+                id: targetName,
+                name: targetName,
+                type: 1,
+                avatar: "",
+                status: null,
+                time: new Date().toLocaleTimeString("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                }),
+                lastMessage: "",
+                timestamp: Date.now(),
+                unread: 0,
+                labelId: labelAssignments[targetName] || null,
+            };
+
+            setConversations((prev) => {
+                const exists = prev.some(
+                    (item) =>
+                        Number(item.type) === 1 &&
+                        String(item.name || "").trim().toLowerCase() ===
+                        targetName.toLowerCase()
+                );
+                if (exists) return prev;
+                return [newRoomConversation, ...prev].sort(
+                    (a, b) => b.timestamp - a.timestamp
+                );
+            });
+
+            activeIdRef.current = newRoomConversation.id;
+            setActiveId(newRoomConversation.id);
+
+            requestedRoomMembersRef.current.delete(targetName);
+            dispatch(fetchRoomMembers({ name: targetName }));
             dispatch(
                 fetchRoomChatMessages({
-                    name: matchedConversation.name,
+                    name: targetName,
                     page: 1,
                 })
             );
-        } else {
-            dispatch(
-                fetchChatMessages({
-                    name: matchedConversation.name,
-                    page: 1,
-                })
-            );
-        }
 
-        navigate(location.pathname, { replace: true, state: null });
-    }, [location.state, location.pathname, conversations, dispatch, navigate]);
+            navigate(location.pathname, { replace: true, state: null });
+        }
+    }, [
+        location.state,
+        location.key,
+        location.pathname,
+        conversations,
+        labelAssignments,
+        dispatch,
+        navigate,
+    ]);
 
     const handleSearchUser = async (searchName) => {
         const trimmedName = searchName.trim();
@@ -238,12 +541,13 @@ function MainLayout() {
             trimmedName.toLowerCase() ===
             authUser?.username?.trim().toLowerCase()
         ) {
-            alert("Bạn không thể mở cuộc trò chuyện với chính mình.");
+            alert("You can't open a conversation with yourself.");
             return;
         }
 
         const existingConversation = conversations.find(
             (conversation) =>
+                Number(conversation.type) === 0 &&
                 conversation.name?.trim().toLowerCase() ===
                 trimmedName.toLowerCase()
         );
@@ -254,6 +558,13 @@ function MainLayout() {
         }
 
         try {
+            const exists = await checkUserExist(trimmedName);
+
+            if (!exists) {
+                alert(`User does not exist "${trimmedName}".`);
+                return;
+            }
+
             await dispatch(
                 fetchChatMessages({
                     name: trimmedName,
@@ -265,7 +576,7 @@ function MainLayout() {
                 id: trimmedName,
                 name: trimmedName,
                 type: 0,
-                avatar: `https://i.pravatar.cc/150?u=${encodeURIComponent(trimmedName)}`,
+                avatar: "",
                 status: null,
                 time: "",
                 lastMessage: "",
@@ -299,7 +610,7 @@ function MainLayout() {
             console.error("[SEARCH] Cannot open user:", error);
             alert(
                 error?.message ||
-                "Không thể mở cuộc trò chuyện với người dùng này."
+                "Could not open a conversation with this user"
             );
         }
     };
@@ -369,8 +680,60 @@ function MainLayout() {
 
             alert(
                 error?.message ||
-                "Không thể tham gia phòng chat này."
+                "Could not join this chat room."
             );
+        }
+    };
+
+    const handleAcceptGroupInvite = async (invite) => {
+        const roomName = String(invite?.roomName || "").trim();
+        const currentUser = String(authUser?.username || "").trim();
+        if (!roomName || !currentUser) return;
+
+        try {
+            if (typeof joinRoom === "function") {
+                await joinRoom(roomName);
+            }
+            if (invite.id) {
+                removeGroupInvite(currentUser, invite.id);
+            }
+            const newRoomConv = {
+                id: roomName,
+                name: roomName,
+                type: 1,
+                avatar: "",
+                status: null,
+                time: new Date().toLocaleTimeString("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                }),
+                lastMessage: `${currentUser} joined the group`,
+                timestamp: Date.now(),
+                unread: 0,
+                labelId: labelAssignments[roomName] || null,
+            };
+
+            setConversations((prev) => {
+                const exists = prev.some(
+                    (c) =>
+                        Number(c.type) === 1 &&
+                        String(c.name || "").trim().toLowerCase() === roomName.toLowerCase()
+                );
+                if (exists) return prev;
+                return [newRoomConv, ...prev].sort((a, b) => b.timestamp - a.timestamp);
+            });
+
+            activeIdRef.current = roomName;
+            setActiveId(roomName);
+
+            requestedRoomMembersRef.current.delete(roomName);
+            await Promise.allSettled([
+                dispatch(fetchRoomMembers({ name: roomName })),
+                dispatch(fetchRoomChatMessages({ name: roomName, page: 1 })),
+            ]);
+        } catch (error) {
+            console.error("[ACCEPT_GROUP_INVITE] Failed:", error);
+            alert(error?.message || "Không thể tham gia nhóm lúc này.");
         }
     };
 
@@ -422,11 +785,11 @@ function MainLayout() {
                 prev
                     .map((conversation) =>
                         String(conversation.name || "").trim().toLowerCase() ===
-                        String(conversationName || "").trim().toLowerCase()
+                            String(conversationName || "").trim().toLowerCase()
                             ? {
                                 ...conversation,
-                                lastMessage: `You: ${result.mes}`,
-                                time: sentAt?.toLocaleTimeString("vi-VN", {
+                                lastMessage: `You: ${getMessagePreview(result.mes)}`,
+                                time: sentAt?.toLocaleTimeString("en-US", {
                                     hour: "2-digit",
                                     minute: "2-digit",
                                 }) || "",
@@ -455,98 +818,6 @@ function MainLayout() {
                     : conv
             )
         );
-    };
-    const handleAutoReply = (conversationId, userMessage) => {
-        const conversation = conversations.find(
-            (item) => item.id === conversationId
-        );
-
-        if (!conversation) return;
-
-        const delay = getReplyDelay();
-
-        setTimeout(() => {
-            const reply = generateAutoReply({
-                conversation,
-                lastUserMessage: userMessage,
-            });
-
-            const incomingMessage = createIncomingMessage(reply);
-
-            setMessages((prev) => ({
-                ...prev,
-                [conversationId]: [
-                    ...(prev[conversationId] || []),
-                    incomingMessage,
-                ],
-            }));
-
-            setConversations((prev) => {
-                const updated = prev.map((item) =>
-                    item.id === conversationId
-                        ? {
-                            ...item,
-                            lastMessage: `${conversation.name}: ${reply.content}`,
-                            time: incomingMessage.time,
-                            timestamp: incomingMessage.sentAt,
-                            unread:
-                                activeIdRef.current === conversationId
-                                    ? 0
-                                    : item.unread + 1,
-                        }
-                        : item
-                );
-
-                return updated.sort(
-                    (a, b) => b.timestamp - a.timestamp
-                );
-            });
-        }, delay);
-    };
-
-    const handleSimulateIncoming = (conversationId) => {
-        const targetConversation = conversations.find(
-            (item) => item.id === conversationId
-        );
-
-        if (!targetConversation) return;
-
-        const senderId =
-            conversationId === 1 ? 2 : conversationId + 1;
-
-        const incomingMessage = createIncomingMessage({
-            senderId,
-            content: generateIncomingContent(),
-        });
-
-        setMessages((prev) => ({
-            ...prev,
-            [conversationId]: [
-                ...(prev[conversationId] || []),
-                incomingMessage,
-            ],
-        }));
-
-        setConversations((prev) => {
-            const updated = prev.map((item) =>
-                item.id === conversationId
-                    ? {
-                        ...item,
-                        lastMessage: `${targetConversation.name}: ${incomingMessage.content}`,
-                        time: incomingMessage.time,
-                        timestamp: incomingMessage.sentAt,
-                        unread:
-                            activeIdRef.current === conversationId
-                                ? 0
-                                : item.unread + 1,
-                    }
-                    : item
-            );
-
-            return updated.sort(
-                (a, b) => b.timestamp - a.timestamp
-            );
-        });
     };
 
     const handleCreateLabel = (name, color) => {
@@ -660,6 +931,7 @@ function MainLayout() {
         messagesByUser,
         messagesByRoom,
         membersByRoom,
+        ownerByRoom,
         loadingByUser,
         loadingByRoom,
         errorByUser,
@@ -668,10 +940,6 @@ function MainLayout() {
         sendError,
     } = useSelector((state) => state.chat);
 
-    useEffect(() => {
-        console.log("[AUTH USER]", authUser);
-    }, [authUser]);
-
     const activeConversation = conversations.find(
         (item) => item.id === activeId
     );
@@ -679,17 +947,23 @@ function MainLayout() {
     const { conversationsWithStatus, activeConversationWithStatus } =
         useConversationPresence(conversations, activeConversation);
 
-    const presenceByUser = useSelector(
-        (state) => state.presence.byUser
-    );
+    const presenceByUser = useVisiblePresence();
 
+    const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+    useEffect(() => {
+        console.log("[AVATAR] byUser:", avatarByUser);
+    }, [avatarByUser]);
     const conversationsWithGroupPresence = useMemo(() => {
         return conversationsWithStatus.map((conversation) => {
             if (Number(conversation.type) !== 1) {
-                return conversation;
+                const sharedAvatar = avatarByUser[String(conversation.name || "").trim().toLowerCase()];
+                return sharedAvatar ? { ...conversation, avatar: sharedAvatar } : conversation;
             }
 
             const members = membersByRoom?.[conversation.name] || [];
+            const roomOwner =
+                ownerByRoom?.[conversation.name] ||
+                (members.length === 1 ? members[0]?.name || "" : "");
 
             const onlineCount = members.filter(
                 (member) => presenceByUser[member.name] === true
@@ -697,17 +971,35 @@ function MainLayout() {
 
             return {
                 ...conversation,
+                owner: roomOwner,
                 memberCount: members.length,
                 onlineCount,
                 membersLoaded: Array.isArray(membersByRoom?.[conversation.name]),
             };
         });
-    }, [conversationsWithStatus, membersByRoom, presenceByUser]);
+    }, [conversationsWithStatus, membersByRoom, ownerByRoom, presenceByUser, avatarByUser]);
+
+    const orderedConversations = useMemo(() => {
+        const withPin = conversationsWithGroupPresence.map((conversation) => ({
+            ...conversation,
+            pinned: pinnedConversations.includes(getPinKey(conversation)),
+        }));
+
+        return [
+            ...withPin.filter((conversation) => conversation.pinned),
+            ...withPin.filter((conversation) => !conversation.pinned),
+        ];
+    }, [conversationsWithGroupPresence, pinnedConversations]);
+
+    const activeGroupItem = conversationsWithGroupPresence.find(
+        (item) => item.id === activeId
+    );
 
     const activeConversationWithPresence = activeConversationWithStatus
         ? {
-            ...conversationsWithGroupPresence.find((item) => item.id === activeId),
+            ...activeGroupItem,
             ...activeConversationWithStatus,
+            avatar: activeGroupItem?.avatar ?? activeConversationWithStatus.avatar,
         }
         : activeConversationWithStatus;
 
@@ -725,6 +1017,7 @@ function MainLayout() {
                 ? messagesByRoom[activeConversation.name] || []
                 : messagesByUser[activeConversation.name] || []
         )
+            .filter((message) => !parseGroupInviteMessage(message.mes))
             .map((message) => {
                 const date =
                     parseMessageDate(message.createAt) ||
@@ -740,7 +1033,7 @@ function MainLayout() {
                     content: message.mes,
                     sentAt: date ? date.toISOString() : null,
                     time: date
-                        ? date.toLocaleTimeString("vi-VN", {
+                        ? date.toLocaleTimeString("en-US", {
                             hour: "2-digit",
                             minute: "2-digit",
                         })
@@ -777,6 +1070,14 @@ function MainLayout() {
     }, [dispatch]);
 
     useEffect(() => {
+        if (authUser?.username) {
+            dispatch(fetchAvatars());
+            dispatch(fetchVisibility());
+            dispatch(fetchProfiles());
+        }
+    }, [dispatch, authUser?.username]);
+
+    useEffect(() => {
         console.log("[GET_USER_LIST] Users:", users);
         console.log("[GET_USER_LIST] Loading:", usersLoading);
         console.log("[GET_USER_LIST] Error:", error);
@@ -800,6 +1101,10 @@ function MainLayout() {
                     const type = Number(user.type);
 
                     if (!name || (type !== 0 && type !== 1)) {
+                        return null;
+                    }
+
+                    if (HIDDEN_ROOMS.has(name.toLowerCase())) {
                         return null;
                     }
 
@@ -828,6 +1133,20 @@ function MainLayout() {
                             error
                         );
                     }
+                    messages = messages.filter((msg) => {
+                        const invite = parseGroupInviteMessage(msg?.mes);
+                        if (!invite) return true;
+
+                        const sender = normalizeName(msg?.name || msg?.own);
+                        if (sender && sender !== currentUsername && authUser?.username) {
+                            createGroupInvite({
+                                targetUsername: authUser.username,
+                                roomName: invite.roomName,
+                                invitedBy: invite.invitedBy || msg.name,
+                            });
+                        }
+                        return false;
+                    });
                     const lastMessage = messages.reduce((latest, message) => {
                         const currentDate = parseMessageDate(
                             message.createAt || message.createTime
@@ -860,8 +1179,9 @@ function MainLayout() {
                         messageDate || actionDate
                     )?.getTime() || 0;
 
-                    const messageContent =
-                        lastMessage?.mes || lastMessage?.content || "";
+                    const messageContent = getMessagePreview(
+                        lastMessage?.mes || lastMessage?.content || ""
+                    );
 
                     const senderName =
                         lastMessage?.name || lastMessage?.own || "";
@@ -878,7 +1198,7 @@ function MainLayout() {
                             lastMessageText =
                                 normalizeName(senderName) === currentUsername
                                     ? `You: ${messageContent}`
-                                    : messageContent;
+                                    : `${senderName || name}: ${messageContent}`;
                         }
                     }
 
@@ -886,11 +1206,7 @@ function MainLayout() {
                         id: user.id ?? name,
                         name,
                         type,
-                        avatar:
-                            user.avatar ||
-                            `https://i.pravatar.cc/150?u=${encodeURIComponent(
-                                user.id ?? name
-                            )}`,
+                        avatar: user.avatar || user.avatarUrl || "",
                         status: null,
                         time: messageDate
                             ? messageDate.toLocaleTimeString("en-US", {
@@ -922,7 +1238,7 @@ function MainLayout() {
                         (conversation) =>
                             Number(conversation.type) === item.type &&
                             normalizeName(conversation.name) ===
-                                normalizeName(item.name)
+                            normalizeName(item.name)
                     );
 
                     const {
@@ -953,10 +1269,15 @@ function MainLayout() {
                         );
                     }).length;
 
+                    const existingHasInvite = String(
+                        existing?.lastMessage || ""
+                    ).includes("__GROUP_INVITE__:");
+
                     const hasNewerMessage =
                         existing &&
+                        !existingHasInvite &&
                         Number(existing.timestamp || 0) >
-                            Number(item.timestamp || 0);
+                        Number(item.timestamp || 0);
 
                     return {
                         ...conversationData,
@@ -1007,9 +1328,7 @@ function MainLayout() {
         if (usersLoading || users.length === 0) return;
 
         const groupRooms = users.filter(
-            (user) =>
-                Number(user.type) === 1 &&
-                user.name?.trim()
+            (user) => Number(user.type) === 1 && user.name?.trim() && !HIDDEN_ROOMS.has(user.name.trim().toLowerCase())
         );
 
         const uniqueRooms = [
@@ -1104,7 +1423,48 @@ function MainLayout() {
             );
 
             incomingMessages.forEach((message) => {
+
+                const invitePayload = parseGroupInviteMessage(message.mes);
+                if (invitePayload) {
+                    const me = String(authUser?.username || "").trim().toLowerCase();
+                    const target = String(invitePayload.targetUsername || "").trim().toLowerCase();
+                    if (me && (!target || target === me)) {
+                        createGroupInvite({
+                            targetUsername: authUser.username,
+                            roomName: invitePayload.roomName,
+                            invitedBy: invitePayload.invitedBy || message.name,
+                        });
+                        window.dispatchEvent(new Event("group-invites-updated"));
+                    }
+                    return;
+                }
+
                 if (!message?.mes) return;
+
+                if (message.to === AVATAR_ROOM) {
+                    const avatarUrl = parseAvatarMessage(message.mes);
+                    const avatarSender = String(message.name || "").trim().toLowerCase();
+
+                    if (avatarUrl !== undefined && avatarSender) {
+                        dispatch(setAvatar({ username: avatarSender, url: avatarUrl }));
+                    }
+
+                    const visible = parseVisibilityMessage(message.mes);
+                    if (visible !== undefined && avatarSender) {
+                        dispatch(setVisibility({ username: avatarSender, visible }));
+                    }
+                    return;
+                }
+
+                if (message.to === PROFILE_ROOM) {
+                    const profile = parseProfileMessage(message.mes);
+                    const profileSender = String(message.name || "").trim().toLowerCase();
+
+                    if (profile && profileSender) {
+                        dispatch(setProfile({ username: profileSender, profile }));
+                    }
+                    return;
+                }
 
                 const normalizeName = (value) =>
                     String(value || "").trim().toLowerCase();
@@ -1149,14 +1509,14 @@ function MainLayout() {
                         prev
                             .map((conversation) =>
                                 String(conversation.name || "").trim().toLowerCase() ===
-                                String(roomName || "").trim().toLowerCase()
+                                    String(roomName || "").trim().toLowerCase()
                                     ? {
                                         ...conversation,
                                         lastMessage:
                                             isMine
-                                                ? `You: ${message.mes}`
-                                                : `${message.name || "Someone"}: ${message.mes}`,
-                                        time: date.toLocaleTimeString("vi-VN", {
+                                                ? `You: ${getMessagePreview(message.mes)}`
+                                                : `${message.name || "Someone"}: ${getMessagePreview(message.mes)}`,
+                                        time: date.toLocaleTimeString("en-US", {
                                             hour: "2-digit",
                                             minute: "2-digit",
                                         }),
@@ -1170,7 +1530,7 @@ function MainLayout() {
 
                                         lastReadAt:
                                             !isMine &&
-                                            String(activeIdRef.current) === String(conversation.id)
+                                                String(activeIdRef.current) === String(conversation.id)
                                                 ? date.getTime()
                                                 : conversation.lastReadAt,
                                     }
@@ -1199,13 +1559,13 @@ function MainLayout() {
                     prev
                         .map((conversation) =>
                             normalizeName(conversation.name) ===
-                            normalizeName(conversationName)
+                                normalizeName(conversationName)
                                 ? {
                                     ...conversation,
                                     lastMessage: isMine
-                                        ? `You: ${message.mes}`
-                                        : message.mes,
-                                    time: date.toLocaleTimeString("vi-VN", {
+                                        ? `You: ${getMessagePreview(message.mes)}`
+                                        : `${message.name}: ${getMessagePreview(message.mes)}`,
+                                    time: date.toLocaleTimeString("en-US", {
                                         hour: "2-digit",
                                         minute: "2-digit",
                                     }),
@@ -1232,7 +1592,7 @@ function MainLayout() {
             <Sidebar theme={theme} onToggleTheme={toggleTheme} />
 
             <ConversationList
-                conversations={conversationsWithGroupPresence}
+                conversations={orderedConversations}
                 groupConversations={groupConversations}
                 activeId={activeId}
                 onSelect={handleSelectConversation}
@@ -1253,17 +1613,24 @@ function MainLayout() {
                 conversation={activeConversationWithPresence}
                 messages={activeMessages}
                 currentUser={{
-                    ...currentUser,
-                    id: authUser?.username || currentUser.id,
+                    id: authUser?.username,
                     username: authUser?.username,
+                    name: authUser?.fullName || authUser?.username,
+                    avatar:
+                        avatarByUser[username] ||
+                        authUser?.avatarUrl ||
+                        "",
                 }}
                 onSendMessage={handleSendMessage}
-                onSimulateIncoming={handleSimulateIncoming}
                 conversations={conversationsWithStatus}
                 onBack={handleBackToConversationList}
                 onUpdateConversationName={handleUpdateConversationName}
                 mutedConversations={mutedConversations}
                 onToggleMuteConversation={handleToggleMuteConversation}
+                pinnedConversations={pinnedConversations}
+                onTogglePinConversation={handleTogglePinConversation}
+                onLeaveRoom={handleLeaveRoom}
+                onDeleteRoom={handleDeleteRoom}
             />
 
         </div>

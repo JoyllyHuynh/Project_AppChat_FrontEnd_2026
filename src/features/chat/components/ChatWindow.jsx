@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { togglePinMessage, saveEditedMessage, deleteMessageForMe, } from "../chatSlice";
 import ChatInfoPanel from "./ChatInfoPanel";
 import UserProfilePanel from "../../user/components/UserProfilePanel";
 import AddMemberModal from "./AddMemberModal";
 import { isConversationMuted } from "../services/mutedConversationService";
+import { isConversationPinned } from "../services/pinnedConversationService";
+import { send } from "../../../services/api/socketClient";
+import { uploadImage, uploadFile } from "../../../services/cloudinaryService";
+import { createGroupInvite, encodeGroupInviteMessage, } from "../services/groupInviteService";
+import { sendPeopleChatMessage } from "../services/chatSocketService";
+import Avatar from "../../../components/common/Avatar";
 import {
     ArrowLeft,
     Phone,
@@ -15,17 +20,15 @@ import {
     Send,
     Image,
     Plus,
-    Pin,
-    PinOff,
-    Check,
-    Trash2,
-    FileText,
-    FileArchive,
-    FileSpreadsheet,
-    FileType,
-    File,
     Users,
     UserRound,
+    Search,
+    FileText,
+    FileSpreadsheet,
+    Presentation,
+    FileArchive,
+    File,
+    LogOut
 } from "lucide-react";
 
 function getDateKey(timestamp) {
@@ -43,6 +46,34 @@ function getMessageMenuKey(item, dateKey, index) {
     ].join("::");
 }
 
+function isSameMessageGroup(previous, current) {
+    if (!previous || !current) return false;
+
+    const previousSender = String(previous.senderId || "")
+        .trim()
+        .toLowerCase();
+
+    const currentSender = String(current.senderId || "")
+        .trim()
+        .toLowerCase();
+
+    if (previousSender !== currentSender) return false;
+
+    const previousTime = new Date(previous.sentAt).getTime();
+    const currentTime = new Date(current.sentAt).getTime();
+
+    if (
+        Number.isNaN(previousTime) ||
+        Number.isNaN(currentTime)
+    ) {
+        return false;
+    }
+
+    const timeDifference = Math.abs(currentTime - previousTime);
+
+    return timeDifference <= 2 * 60 * 1000;
+}
+
 function formatMessageDate(timestamp) {
     const messageDate = new Date(timestamp);
     const today = new Date();
@@ -58,7 +89,7 @@ function formatMessageDate(timestamp) {
         return "Yesterday";
     }
 
-    return messageDate.toLocaleDateString("vi-VN", {
+    return messageDate.toLocaleDateString("en-US", {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -74,7 +105,7 @@ function formatMessageDateTime(timestamp) {
         return "Unknown";
     }
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("en-US", {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -82,6 +113,116 @@ function formatMessageDateTime(timestamp) {
         minute: "2-digit",
         second: "2-digit",
     });
+}
+
+function normalizeSearchText(text) {
+    return String(text || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
+}
+
+function getMessageLocalDate(timestamp) {
+    if (timestamp === null || timestamp === undefined || timestamp === "") {
+        return "";
+    }
+
+    const date = new Date(timestamp);
+
+    if (Number.isNaN(date.getTime())) {
+        return "";
+    }
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+function renderHighlightedText(text, query) {
+    const originalText = String(text || "");
+    const normalizedQuery = normalizeSearchText(query);
+
+    if (!normalizedQuery) return originalText;
+
+    const characters = Array.from(originalText);
+    let normalizedText = "";
+    const indexMap = [];
+
+    characters.forEach((character, index) => {
+        const normalizedCharacter = normalizeSearchText(character);
+
+        for (const char of normalizedCharacter) {
+            normalizedText += char;
+            indexMap.push(index);
+        }
+    });
+
+    const ranges = [];
+    let searchFrom = 0;
+
+    while (searchFrom < normalizedText.length) {
+        const matchIndex = normalizedText.indexOf(
+            normalizedQuery,
+            searchFrom
+        );
+
+        if (matchIndex === -1) break;
+
+        const start = indexMap[matchIndex];
+        const end = indexMap[
+            matchIndex + normalizedQuery.length - 1
+        ];
+
+        if (start !== undefined && end !== undefined) {
+            ranges.push({ start, end });
+        }
+
+        searchFrom = matchIndex + normalizedQuery.length;
+    }
+
+    if (ranges.length === 0) return originalText;
+
+    const result = [];
+    let currentIndex = 0;
+
+    ranges.forEach((range, index) => {
+        if (range.start < currentIndex) return;
+
+        if (range.start > currentIndex) {
+            result.push(
+                <span key={`text-${index}`}>
+                    {characters.slice(currentIndex, range.start).join("")}
+                </span>
+            );
+        }
+
+        result.push(
+            <mark
+                key={`highlight-${index}`}
+                className="message-search-text-highlight"
+            >
+                {characters.slice(
+                    range.start,
+                    range.end + 1
+                ).join("")}
+            </mark>
+        );
+
+        currentIndex = range.end + 1;
+    });
+
+    if (currentIndex < characters.length) {
+        result.push(
+            <span key="text-end">
+                {characters.slice(currentIndex).join("")}
+            </span>
+        );
+    }
+
+    return result;
 }
 
 function formatFileSize(bytes) {
@@ -117,6 +258,53 @@ function getFileType(fileName) {
     };
 }
 
+function parseChatMessageContent(content) {
+    if (typeof content !== "string") {
+        return {
+            text: "",
+            attachments: [],
+        };
+    }
+
+    try {
+        const parsed = JSON.parse(content);
+
+        if (
+            parsed?.kind === "webchat_message" &&
+            parsed.version === 1
+        ) {
+            return {
+                text: parsed.text || "",
+                attachments: Array.isArray(parsed.attachments)
+                    ? parsed.attachments
+                    : [],
+            };
+        }
+    } catch {
+    }
+
+    return {
+        text: content,
+        attachments: [],
+    };
+}
+
+function getMessageSearchContent(content) {
+    const parsed = parseChatMessageContent(content);
+
+    const attachmentNames = parsed.attachments
+        .map((attachment) => attachment.fileName || "")
+        .filter(Boolean);
+    return [
+        parsed.text,
+        ...attachmentNames,
+    ]
+        .filter(Boolean)
+        .join(" ");
+}
+
+const EMPTY_AVATARS = {};
+
 function ChatWindow({
     conversation,
     messages,
@@ -126,15 +314,15 @@ function ChatWindow({
     onUpdateConversationName,
     mutedConversations = [],
     onToggleMuteConversation,
+    pinnedConversations = [],
+    onTogglePinConversation,
+    onLeaveRoom,
+    onDeleteRoom,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
     const [message, setMessage] = useState("");
     const [activeMessageMenu, setActiveMessageMenu] = useState(null);
-    const [replyTo, setReplyTo] = useState(null);
-    const [editingMessage, setEditingMessage] = useState(null);
-    const [messageToDelete, setMessageToDelete] = useState(null);
-    const [showAllPinned, setShowAllPinned] = useState(false);
     const [selectedMessageInfo, setSelectedMessageInfo] = useState(null);
     const [menuPlacement, setMenuPlacement] = useState("menu-down");
     const [menuMaxHeight, setMenuMaxHeight] = useState(null);
@@ -145,14 +333,21 @@ function ChatWindow({
     const messagesEndRef = useRef(null);
     const [showCopyToast, setShowCopyToast] = useState(false);
     const copyToastTimerRef = useRef(null);
-    const dispatch = useDispatch();
     const [selectedAttachments, setSelectedAttachments] = useState([]);
+    const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef(null);
     const imageInputRef = useRef(null);
     const selectedAttachmentsRef = useRef([]);
     const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
-
+    const [isMessageSearchOpen, setIsMessageSearchOpen] = useState(false);
+    const [messageSearchQuery, setMessageSearchQuery] = useState("");
+    const [activeSearchResultIndex, setActiveSearchResultIndex] = useState(0);
+    const [highlightedMessageId, setHighlightedMessageId] = useState(null);
+    const [messageSenderFilter, setMessageSenderFilter] = useState("all");
+    const [messageStartDate, setMessageStartDate] = useState("");
+    const [messageEndDate, setMessageEndDate] = useState("");
+    const highlightTimerRef = useRef(null);
 
     const handleSaveRoomName = () => {
         if (!newGroupName.trim()) return;
@@ -167,25 +362,13 @@ function ChatWindow({
         conversation.customName = trimmedName;
         setIsRenameModalOpen(false);
     };
-    const pinnedMessages =
-        useSelector(
-            (state) =>
-                state.chat.pinnedMessagesByUser?.[conversation?.name] || []
-        );
-
-    const editedMessages =
-        useSelector(
-            (state) =>
-                state.chat.editedMessagesByUser?.[conversation?.name] || {}
-        );
-
-    const deletedMessageIds = useSelector(
-        (state) =>
-            state.chat.deletedMessagesByUser?.[conversation?.name] || []
-    );
     const presenceByUser = useSelector(
         (state) => state.presence.byUser
     );
+
+    const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+    const getSharedAvatar = (username) => avatarByUser[String(username || "").trim().toLowerCase()];
+
     useEffect(() => {
         setSelectedAttachments([]);
         selectedAttachmentsRef.current = [];
@@ -220,6 +403,14 @@ function ChatWindow({
         };
     }, [activeMessageMenu]);
 
+    useEffect(() => {
+        return () => {
+            if (highlightTimerRef.current) {
+                clearTimeout(highlightTimerRef.current);
+            }
+        };
+    }, []);
+
     const [isInfoPanelOpen, setIsInfoPanelOpen] = useState(false);
     const membersByRoom = useSelector(
         (state) => state.chat.membersByRoom || {}
@@ -232,13 +423,82 @@ function ChatWindow({
 
     const roomMembers = rawRoomMembers.map((member) => {
         if (typeof member === "string") {
-            return { name: member, avatar: "" };
+            return { name: member, avatar: getSharedAvatar(member) || "" };
         }
+        const memberName = member.name || member.username || member.userName || "";
         return {
             ...member,
-            name: member.name || member.username || member.userName || "",
-            avatar: member.avatar || member.avatarUrl || "",
+            name: memberName,
+            avatar: getSharedAvatar(memberName) || member.avatar || member.avatarUrl || "",
         };
+    });
+
+    const normalizeSenderId = (value) =>
+        String(value ?? "").trim().toLowerCase();
+
+    const currentUserIdentifiers = [
+        currentUser?.username,
+        currentUser?.id,
+    ]
+        .map(normalizeSenderId)
+        .filter(Boolean);
+
+    const senderOptions = [
+        {
+            value: "all",
+            label: "All",
+            identifiers: [],
+        },
+        {
+            value: "__me__",
+            label: "I",
+            identifiers: currentUserIdentifiers,
+        },
+    ];
+
+    const otherMembers = Number(conversation?.type) === 1
+        ? roomMembers
+        : [{
+            name: conversation?.name || "User",
+            username: conversation?.username,
+            userId: conversation?.userId,
+            id: conversation?.userId,
+        }];
+
+    otherMembers.forEach((member) => {
+        const identifiers = [
+            member?.username,
+            member?.userName,
+            member?.userId,
+            member?.id,
+            member?.name,
+        ]
+            .map(normalizeSenderId)
+            .filter(Boolean);
+
+        if (
+            identifiers.some((id) => currentUserIdentifiers.includes(id))
+        ) {
+            return;
+        }
+
+        const primaryIdentifier = identifiers[0];
+
+        if (!primaryIdentifier) return;
+
+        if (
+            senderOptions.some((option) =>
+                option.identifiers.some((id) => identifiers.includes(id))
+            )
+        ) {
+            return;
+        }
+
+        senderOptions.push({
+            value: `member:${primaryIdentifier}`,
+            label: member?.name || member?.username || member?.userName || primaryIdentifier,
+            identifiers,
+        });
     });
 
     const handleOpenGroupMemberProfile = (senderId) => {
@@ -304,11 +564,6 @@ function ChatWindow({
     }, [activeMessageMenu, messages]);
 
     const groupedMessages = messages.reduce((groups, item) => {
-        const isDeleted = deletedMessageIds.some(
-            (id) => String(id) === String(item.id)
-        );
-
-        if (isDeleted) return groups;
 
         const dateKey = getDateKey(item.sentAt);
 
@@ -324,6 +579,123 @@ function ChatWindow({
         return groups;
     }, {});
 
+    const normalizedSearchQuery = normalizeSearchText(messageSearchQuery);
+
+    const selectedSenderOption = senderOptions.find(
+        (option) => option.value === messageSenderFilter
+    );
+
+    const messageSearchResults = normalizedSearchQuery
+        ? messages.filter((item) => {
+            const matchesKeyword = normalizeSearchText(
+                getMessageSearchContent(item.content)
+            ).includes(normalizedSearchQuery);
+
+            if (!matchesKeyword) return false;
+
+            if (messageSenderFilter !== "all") {
+                const senderId = normalizeSenderId(item.senderId);
+
+                const matchesSender =
+                    selectedSenderOption?.identifiers.includes(senderId);
+
+                if (!matchesSender) return false;
+            }
+
+            if (messageStartDate || messageEndDate) {
+                const messageDate = getMessageLocalDate(item.sentAt);
+
+                if (!messageDate) return false;
+
+                if (messageStartDate && messageDate < messageStartDate) {
+                    return false;
+                }
+
+                if (messageEndDate && messageDate > messageEndDate) {
+                    return false;
+                }
+            }
+
+            return true;
+        })
+        : [];
+
+    const messageSearchResultsForPanel = messageSearchResults.map((item) => ({
+        ...item,
+        searchPreview: getMessageSearchContent(item.content) || item.content,
+        searchTime: formatMessageDateTime(item.sentAt),
+    }));
+
+    const handleNavigateSearchResult = (index) => {
+        if (
+            index < 0 ||
+            index >= messageSearchResults.length
+        ) return;
+
+        const targetMessage = messageSearchResults[index];
+
+        if (!targetMessage?.id) {
+            console.warn("Message ID not found:", targetMessage);
+            return;
+        }
+
+        setActiveSearchResultIndex(index);
+        setHighlightedMessageId(String(targetMessage.id));
+
+        if (highlightTimerRef.current) {
+            clearTimeout(highlightTimerRef.current);
+        }
+
+        requestAnimationFrame(() => {
+            const element = document.getElementById(
+                `message-${targetMessage.id}`
+            );
+
+            if (!element) {
+                console.warn("Message element not found:", targetMessage.id);
+                return;
+            }
+
+            element.scrollIntoView({
+                behavior: "smooth",
+                block: "center",
+            });
+        });
+
+        highlightTimerRef.current = setTimeout(() => {
+            setHighlightedMessageId(null);
+        }, 2000);
+    };
+
+    const handleMessageSearchChange = (value) => {
+        setMessageSearchQuery(value);
+        setActiveSearchResultIndex(0);
+    };
+
+    const handleMessageSenderFilterChange = (value) => {
+        setMessageSenderFilter(value);
+        setActiveSearchResultIndex(0);
+        setHighlightedMessageId(null);
+    };
+
+    const handleMessageDateFilterChange = (type, value) => {
+        if (type === "start") {
+            setMessageStartDate(value);
+        } else if (type === "end") {
+            setMessageEndDate(value);
+        }
+
+        setActiveSearchResultIndex(0);
+        setHighlightedMessageId(null);
+    };
+
+    const handleClearMessageDateFilter = () => {
+        setMessageStartDate("");
+        setMessageEndDate("");
+        setActiveSearchResultIndex(0);
+        setHighlightedMessageId(null);
+    };
+
     const messageInputRef = useRef(null);
 
     const renderAttachmentIcon = (fileName) => {
@@ -333,34 +705,13 @@ function ChatWindow({
             pdf: <FileText size={23} className="file-icon-pdf" />,
             word: <FileText size={23} className="file-icon-word" />,
             excel: <FileSpreadsheet size={23} className="file-icon-excel" />,
-            powerpoint: <FileType size={23} className="file-icon-powerpoint" />,
+            powerpoint: <Presentation size={23} className="file-icon-powerpoint" />,
             text: <FileText size={23} className="file-icon-text" />,
             archive: <FileArchive size={23} className="file-icon-archive" />,
-            file: <File size={23} />,
+            file: <File size={23} className="file-icon-default" />,
         };
 
-        return icons[type.icon];
-    };
-
-
-
-    const handleJumpToMessage = (messageId) => {
-        const messageElement = document.getElementById(
-            `message-${messageId}`
-        );
-
-        if (!messageElement) return;
-
-        messageElement.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-        });
-
-        messageElement.classList.add("message-highlight");
-
-        setTimeout(() => {
-            messageElement.classList.remove("message-highlight");
-        }, 2000);
+        return icons[type.icon] || icons.file;
     };
 
     useEffect(() => {
@@ -397,29 +748,68 @@ function ChatWindow({
         };
     }, []);
 
-    const handleSend = () => {
+    const handleSend = async () => {
         const content = message.trim();
 
-        if (!content || !conversation) return;
+        if (!conversation || isUploading) return;
 
-        if (editingMessage) {
-            dispatch(
-                saveEditedMessage({
-                    conversationName: conversation.name,
-                    messageId: editingMessage.id,
-                    content,
-                })
+        if (!content && selectedAttachments.length === 0) return;
+
+        try {
+            setIsUploading(true);
+
+            let messageToSend = content;
+
+            if (selectedAttachments.length > 0) {
+                const uploadedAttachments = await Promise.all(
+                    selectedAttachments.map(async (attachment) => {
+                        const file = attachment.file;
+                        if (file.type.startsWith("image/")) {
+                            const imageUrl = await uploadImage(file);
+
+                            return {
+                                resourceType: "image",
+                                url: imageUrl,
+                                fileName: file.name,
+                                mimeType: file.type,
+                                size: file.size,
+                            };
+                        }
+                        const uploadedFile = await uploadFile(file);
+
+                        return {
+                            ...uploadedFile,
+                        };
+                    })
+                );
+
+                messageToSend = JSON.stringify({
+                    kind: "webchat_message",
+                    version: 1,
+                    text: content,
+                    attachments: uploadedAttachments,
+                });
+            }
+
+            await onSendMessage(messageToSend);
+
+            setMessage("");
+
+            if (messageInputRef.current) {
+                messageInputRef.current.style.height = "auto";
+            }
+
+            handleClearAttachments();
+
+        } catch (error) {
+            console.error("[CHAT] Send attachment failed:", error);
+
+            alert(
+                error.message ||
+                "Cannot upload or send file. Please try again."
             );
-
-            setEditingMessage(null);
-        } else {
-            onSendMessage(content);
-        }
-
-        setMessage("");
-
-        if (messageInputRef.current) {
-            messageInputRef.current.style.height = "auto";
+        } finally {
+            setIsUploading(false);
         }
     };
 
@@ -442,7 +832,6 @@ function ChatWindow({
             handleSend();
         }
     };
-
 
     const handleAttachmentChange = (event) => {
         const files = Array.from(event.target.files || []);
@@ -573,61 +962,6 @@ function ChatWindow({
     return (
         <main className="chat-window">
 
-            {messageToDelete && (
-                <div
-                    className="delete-message-overlay"
-                    onClick={() => setMessageToDelete(null)}
-                >
-                    <div
-                        className="delete-message-modal"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="delete-message-icon">
-                            <Trash2 size={22} />
-                        </div>
-
-                        <h3>Delete message?</h3>
-
-                        <p>
-                            This message will be removed from your chat.
-                            You won't be able to see it again.
-                        </p>
-
-                        <div className="delete-message-preview">
-                            {editedMessages[messageToDelete.id] ??
-                                messageToDelete.content}
-                        </div>
-
-                        <div className="delete-message-actions">
-                            <button
-                                type="button"
-                                className="delete-cancel-button"
-                                onClick={() => setMessageToDelete(null)}
-                            >
-                                Cancel
-                            </button>
-
-                            <button
-                                type="button"
-                                className="delete-confirm-button"
-                                onClick={() => {
-                                    dispatch(
-                                        deleteMessageForMe({
-                                            conversationName: conversation.name,
-                                            messageId: messageToDelete.id,
-                                        })
-                                    );
-
-                                    setMessageToDelete(null);
-                                }}
-                            >
-                                Delete
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
             {showCopyToast && (
                 <div className="copy-toast">
                     <span>Copied</span>
@@ -656,23 +990,24 @@ function ChatWindow({
 
                         <div className="message-info-body">
                             <div className="message-info-sender">
-                                {String(selectedMessageInfo.senderId).trim().toLowerCase() ===
-                                    String(currentUser.username || currentUser.id).trim().toLowerCase() ? (
-                                    currentUser.avatar ? (
-                                        <img
-                                            src={currentUser.avatar}
-                                            alt="Sender avatar"
-                                            className="message-info-avatar"
-                                        />
-                                    ) : (
-                                        <div className="message-info-avatar message-avatar-fallback">
-                                            {currentUser.username?.charAt(0).toUpperCase() || "?"}
-                                        </div>
-                                    )
+                                {String(selectedMessageInfo.senderId || "").trim().toLowerCase() ===
+                                    String(currentUser?.username || currentUser?.id || "").trim().toLowerCase() ? (
+                                    <Avatar
+                                        src={
+                                            getSharedAvatar(currentUser?.username || currentUser?.id) ||
+                                            currentUser?.avatar ||
+                                            currentUser?.avatarUrl ||
+                                            ""
+                                        }
+                                        alt="Sender avatar"
+                                        className="message-info-avatar"
+                                    />
                                 ) : (
-                                    <div className="message-info-avatar message-avatar-fallback">
-                                        {selectedMessageInfo.senderId?.charAt(0).toUpperCase() || "?"}
-                                    </div>
+                                    <Avatar
+                                        src={getSharedAvatar(selectedMessageInfo.senderId) || ""}
+                                        alt="Sender avatar"
+                                        className="message-info-avatar"
+                                    />
                                 )}
 
                                 <div className="message-info-sender-details">
@@ -718,7 +1053,6 @@ function ChatWindow({
                         </button>
 
                         <div className="chat-user-info">
-
                             <div className="chat-header-avatar">
                                 {Number(conversation.type) === 1 ? (
                                     <div
@@ -736,13 +1070,16 @@ function ChatWindow({
                                     >
                                         <Users size={23} />
                                     </div>
-                                ) : conversation.avatar ? (
-                                    <img
-                                        src={conversation.avatar}
-                                        alt={conversation.name}
-                                    />
                                 ) : (
-                                    <UserRound size={24} />
+                                    <Avatar
+                                        src={
+                                            getSharedAvatar(conversation.name) ||
+                                            conversation.avatar ||
+                                            ""
+                                        }
+                                        alt={conversation.name}
+                                        className="chat-header-avatar-img"
+                                    />
                                 )}
 
                                 {Number(conversation.type) === 0 &&
@@ -764,7 +1101,7 @@ function ChatWindow({
                                             ? "Active now"
                                             : conversation.status === "offline"
                                                 ? "Offline"
-                                                : "Đang kiểm tra..."}
+                                                : "Checking..."}
                                     </p>
                                 )}
 
@@ -796,13 +1133,13 @@ function ChatWindow({
                                         boxShadow: '0 4px 16px rgba(0,0,0,0.15)'
                                     }}>
                                         <h3 style={{ margin: '0 0 16px 0', fontSize: '18px', fontWeight: 'bold', color: '#333' }}>
-                                            Đổi tên nhóm
+                                            Rename group
                                         </h3>
                                         <input
                                             type="text"
                                             value={newGroupName}
                                             onChange={(e) => setNewGroupName(e.target.value)}
-                                            placeholder="Nhập tên nhóm mới..."
+                                            placeholder="Enter new group name..."
                                             autoFocus
                                             style={{
                                                 width: '100%',
@@ -832,7 +1169,7 @@ function ChatWindow({
                                                     fontWeight: '500'
                                                 }}
                                             >
-                                                Hủy
+                                                Cancel
                                             </button>
                                             <button
                                                 type="button"
@@ -847,7 +1184,7 @@ function ChatWindow({
                                                     fontWeight: '500'
                                                 }}
                                             >
-                                                Lưu
+                                                Save
                                             </button>
                                         </div>
                                     </div>
@@ -874,82 +1211,41 @@ function ChatWindow({
 
                             <button
                                 type="button"
+                                className={`icon-button ${isMessageSearchOpen ? "active" : ""}`}
+                                title="Search messages"
+                                onClick={() => {
+                                    if (isMessageSearchOpen) {
+                                        setIsMessageSearchOpen(false);
+                                        setIsInfoPanelOpen(false);
+                                    } else {
+                                        setIsInfoPanelOpen(true);
+                                        setIsMessageSearchOpen(true);
+                                    }
+                                }}
+                            >
+                                <Search size={20} />
+                            </button>
+
+                            <button
+                                type="button"
                                 className="icon-button"
                                 title="More"
-                                onClick={() => setIsInfoPanelOpen((prev) => !prev)}
+                                onClick={() => {
+                                    setIsInfoPanelOpen((prev) => {
+                                        const nextState = !prev;
+
+                                        if (!nextState) {
+                                            setIsMessageSearchOpen(false);
+                                        }
+
+                                        return nextState;
+                                    });
+                                }}
                             >
                                 <MoreHorizontal size={21} />
                             </button>
                         </div>
                     </header>
-
-                    {pinnedMessages.length > 0 && (
-                        <div className="pinned-messages-panel">
-                            <div className="pinned-messages-header">
-                                <div className="pinned-messages-title">
-                                    <Pin size={15} />
-                                    <span>Pinned Messages</span>
-
-                                    <span className="pinned-messages-count">
-                                        {pinnedMessages.length}
-                                    </span>
-                                </div>
-
-                                {pinnedMessages.length > 1 && (
-                                    <button
-                                        type="button"
-                                        className="pinned-view-all"
-                                        onClick={() =>
-                                            setShowAllPinned((current) => !current)
-                                        }
-                                    >
-                                        {showAllPinned
-                                            ? "Show less"
-                                            : `View all (${pinnedMessages.length})`}
-                                    </button>
-                                )}
-                            </div>
-
-                            {(showAllPinned
-                                ? pinnedMessages
-                                : [pinnedMessages[0]]
-                            ).map((pinned) => (
-                                <div
-                                    className="pinned-message-item"
-                                    key={pinned.id}
-                                >
-                                    <button
-                                        type="button"
-                                        className="pinned-message-content"
-                                        onClick={() => handleJumpToMessage(pinned.id)}
-                                        title="Jump to message"
-                                    >
-                                        <span className="pinned-message-sender">
-                                            {pinned.senderId}
-                                        </span>
-
-                                        <p>{editedMessages[pinned.id] ?? pinned.content}</p>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        className="pinned-message-unpin"
-                                        title="Unpin message"
-                                        onClick={() => {
-                                            dispatch(
-                                                togglePinMessage({
-                                                    conversationName: conversation.name,
-                                                    message: pinned,
-                                                })
-                                            );
-                                        }}
-                                    >
-                                        <PinOff size={15} />
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
 
                     <section className="message-container" ref={messageContainerRef} style={{ flex: 1, overflowY: "auto" }}>
 
@@ -961,6 +1257,19 @@ function ChatWindow({
                                 </div>
 
                                 {group.messages.map((item, index) => {
+                                    const previousMessage = group.messages[index - 1];
+                                    const nextMessage = group.messages[index + 1];
+
+                                    const isFirstInGroup = !isSameMessageGroup(
+                                        previousMessage,
+                                        item
+                                    );
+
+                                    const isLastInGroup = !isSameMessageGroup(
+                                        item,
+                                        nextMessage
+                                    );
+
                                     const messageMenuKey = getMessageMenuKey(
                                         item,
                                         dateKey,
@@ -969,60 +1278,163 @@ function ChatWindow({
 
                                     const isMine =
                                         String(item.senderId).trim().toLowerCase() ===
-                                        String(currentUser.username || currentUser.id).trim().toLowerCase();
+                                        String(currentUser.username || currentUser.id)
+                                            .trim()
+                                            .toLowerCase();
 
+                                    const senderAvatar = getSharedAvatar(item.senderId);
+                                    const parsedContent = parseChatMessageContent(item.content);
                                     return (
                                         <div
                                             id={`message-${item.id}`}
                                             key={messageMenuKey}
                                             className={`message-row ${isMine ? "message-mine" : "message-theirs"
+                                                } ${isFirstInGroup ? "message-group-start" : "message-group-middle"
+                                                } ${isLastInGroup ? "message-group-end" : ""
+                                                } ${String(highlightedMessageId) === String(item.id)
+                                                    ? "message-search-highlight"
+                                                    : ""
                                                 }`}
                                         >
                                             {!isMine && (
-                                                <button
-                                                    type="button"
-                                                    className="message-avatar message-avatar-fallback"
-                                                    onClick={() => handleOpenGroupMemberProfile(item.senderId)}
-                                                    title={
-                                                        Number(conversation.type) === 1
-                                                            ? `Xem hồ sơ ${item.senderId}`
-                                                            : ""
-                                                    }
-                                                    style={{
-                                                        border: "none",
-                                                        padding: 0,
-                                                        cursor: Number(conversation.type) === 1
-                                                            ? "pointer"
-                                                            : "default",
-                                                        background: "transparent",
-                                                    }}
-                                                >
-                                                    {item.senderId?.charAt(0).toUpperCase() || "?"}
+                                                isFirstInGroup ? (
+                                                    <button
+                                                        type="button"
+                                                        className="message-avatar message-avatar-fallback"
+                                                        onClick={() =>
+                                                            handleOpenGroupMemberProfile(item.senderId)
+                                                        }
+                                                        title={
+                                                            Number(conversation.type) === 1
+                                                                ? `View ${item.senderId}`
+                                                                : ""
+                                                        }
+                                                        style={{
+                                                            border: "none",
+                                                            padding: 0,
+                                                            cursor: Number(conversation.type) === 1
+                                                                ? "pointer"
+                                                                : "default",
+                                                            background: "transparent",
+                                                        }}
+                                                    >
+                                                        <Avatar
+                                                            src={senderAvatar}
+                                                            alt={item.senderId || "User"}
+                                                            className="message-avatar-img"
+                                                        />
 
-                                                    {presenceByUser[item.senderId] === true && (
-                                                        <span className="online-indicator"></span>
-                                                    )}
-                                                </button>
+                                                        {presenceByUser[item.senderId] === true && (
+                                                            <span className="online-indicator"></span>
+                                                        )}
+                                                    </button>
+                                                ) : (
+                                                    <div className="message-avatar-placeholder"></div>
+                                                )
                                             )}
 
                                             <div className="message-content">
-                                                <div className="message-bubble-wrapper">
-                                                    {pinnedMessages.some(
-                                                        (pinned) => String(pinned.id) === String(item.id)
-                                                    ) && (
-                                                            <div className="message-pinned-indicator" title="Pinned message">
-                                                                <Pin size={13} />
-                                                            </div>
-                                                        )}
+                                                <div className="message-content-wrapper">
+                                                    {parsedContent.attachments.length > 0 && (
+                                                        <div className="message-attachments">
+                                                            {[...parsedContent.attachments]
+                                                                .sort((a, b) => {
+                                                                    const aIsImage =
+                                                                        a.resourceType === "image" ||
+                                                                        a.mimeType?.startsWith("image/");
 
-                                                    <div className="message-bubble">
-                                                        {editedMessages[item.id] ?? item.content}
-                                                    </div>
+                                                                    const bIsImage =
+                                                                        b.resourceType === "image" ||
+                                                                        b.mimeType?.startsWith("image/");
+
+                                                                    return Number(bIsImage) - Number(aIsImage);
+                                                                })
+                                                                .map((attachment, index) => {
+                                                                    const isImage =
+                                                                        attachment.resourceType === "image" ||
+                                                                        attachment.mimeType?.startsWith("image/");
+
+                                                                    const extension =
+                                                                        attachment.fileName?.split(".").pop()?.toUpperCase() || "FILE";
+
+                                                                    const formatFileSize = (bytes) => {
+                                                                        if (!bytes) return "";
+
+                                                                        if (bytes < 1024 * 1024) {
+                                                                            return `${(bytes / 1024).toFixed(1)} KB`;
+                                                                        }
+
+                                                                        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+                                                                    };
+
+                                                                    return isImage ? (
+                                                                        <a
+                                                                            key={`${attachment.url}-${index}`}
+                                                                            href={attachment.url}
+                                                                            target="_blank"
+                                                                            rel="noopener noreferrer"
+                                                                            className="message-image-link"
+                                                                        >
+                                                                            <img
+                                                                                src={attachment.url}
+                                                                                alt={attachment.fileName || "Shared image"}
+                                                                                className="message-image"
+                                                                                loading="lazy"
+                                                                            />
+                                                                        </a>
+                                                                    ) : (
+                                                                        <div
+                                                                            key={`${attachment.url}-${index}`}
+                                                                            className="message-file-card"
+                                                                        >
+                                                                            <div className={`message-file-icon file-${extension.toLowerCase()}`}>
+                                                                                {renderAttachmentIcon(attachment.fileName || "")}
+                                                                            </div>
+
+                                                                            <div className="message-file-info">
+                                                                                <div className="message-file-name">
+                                                                                    {renderHighlightedText(
+                                                                                        attachment.fileName || "Unnamed file",
+                                                                                        messageSearchQuery
+                                                                                    )}
+                                                                                </div>
+
+                                                                                <div className="message-file-meta">
+                                                                                    {extension}
+                                                                                    {attachment.size
+                                                                                        ? ` · ${formatFileSize(attachment.size)}`
+                                                                                        : ""}
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <a
+                                                                                href={attachment.url}
+                                                                                target="_blank"
+                                                                                rel="noopener noreferrer"
+                                                                                className="message-file-action"
+                                                                                title="Open file"
+                                                                            >
+                                                                                Open
+                                                                            </a>
+                                                                        </div>
+                                                                    );
+                                                                })}
+
+                                                        </div>
+                                                    )}
+
+                                                    {parsedContent.text && (
+                                                        <div className="message-bubble">
+                                                            {parsedContent.text}
+                                                        </div>
+                                                    )}
                                                 </div>
 
-                                                <span className="message-time">
-                                                    {item.time}
-                                                </span>
+                                                {isLastInGroup && (
+                                                    <span className="message-time">
+                                                        {item.time}
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <div className="message-actions"
@@ -1052,80 +1464,32 @@ function ChatWindow({
                                                 </button>
 
                                                 {activeMessageMenu === messageMenuKey && (
-                                                    <div ref={messageMenuRef}
-                                                        className={`message-action-menu ${isMine ? "sent" : "received"
-                                                            } ${menuPlacement}`}
+                                                    <div
+                                                        ref={messageMenuRef}
+                                                        className={`message-action-menu ${isMine ? "sent" : "received"} ${menuPlacement}`}
                                                         style={{
                                                             maxHeight: menuMaxHeight
                                                                 ? `${menuMaxHeight}px`
                                                                 : undefined,
-                                                        }}>
-                                                        <button type="button" className="message-action-item"
+                                                        }}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            className="message-action-item"
                                                             onClick={() => handleCopyMessage(item.content)}
                                                         >
                                                             Copy message
                                                         </button>
 
-                                                        <button type="button" className="message-action-item"
-                                                            onClick={() => {
-                                                                setReplyTo(item);
-                                                                setActiveMessageMenu(null);
-                                                                messageInputRef.current?.focus();
-                                                            }}
-                                                        >
-                                                            Reply
-                                                        </button>
-
-                                                        <button type="button" className="message-action-item"
+                                                        <button
+                                                            type="button"
+                                                            className="message-action-item"
                                                             onClick={() => {
                                                                 setSelectedMessageInfo(item);
                                                                 setActiveMessageMenu(null);
                                                             }}
                                                         >
                                                             View info
-                                                        </button>
-
-                                                        <button type="button" className="message-action-item"
-                                                            onClick={() => {
-                                                                dispatch(
-                                                                    togglePinMessage({
-                                                                        conversationName: conversation.name,
-                                                                        message: item,
-                                                                    })
-                                                                );
-                                                                setActiveMessageMenu(null);
-                                                            }}
-                                                        >
-                                                            {pinnedMessages.some(
-                                                                (pinned) => String(pinned.id) === String(item.id)
-                                                            )
-                                                                ? "Unpin message"
-                                                                : "Pin message"}
-                                                        </button>
-
-                                                        {isMine && (
-                                                            <button type="button" className="message-action-item" disabled={!item.id}
-                                                                onClick={() => {
-                                                                    setEditingMessage(item);
-                                                                    setMessage(editedMessages[item.id] ?? item.content);
-                                                                    setReplyTo(null);
-                                                                    setActiveMessageMenu(null);
-                                                                    requestAnimationFrame(() => {
-                                                                        messageInputRef.current?.focus();
-                                                                    });
-                                                                }}
-                                                            >
-                                                                Edit message
-                                                            </button>
-                                                        )}
-
-                                                        <button type="button" className="message-action-item danger" disabled={!item.id}
-                                                            onClick={() => {
-                                                                setMessageToDelete(item);
-                                                                setActiveMessageMenu(null);
-                                                            }}
-                                                        >
-                                                            Delete message
                                                         </button>
                                                     </div>
                                                 )}
@@ -1151,52 +1515,6 @@ function ChatWindow({
                         <input ref={imageInputRef} type="file" hidden multiple accept="image/*"
                             onChange={handleAttachmentChange}
                         />
-
-                        {replyTo && (
-                            <div className="reply-preview">
-                                <div className="reply-preview-content">
-                                    <span className="reply-preview-label">
-                                        Replying to {replyTo.senderId}
-                                    </span>
-
-                                    <p>{replyTo.content}</p>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    className="reply-preview-close"
-                                    onClick={() => setReplyTo(null)}
-                                    aria-label="Cancel reply"
-                                >
-                                    ×
-                                </button>
-                            </div>
-                        )}
-
-                        {editingMessage && (
-                            <div className="editing-message-preview">
-                                <div className="editing-message-content">
-                                    <span>Editing message</span>
-                                    <p>{editingMessage.content}</p>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    className="editing-message-close"
-                                    title="Cancel editing"
-                                    onClick={() => {
-                                        setEditingMessage(null);
-                                        setMessage("");
-
-                                        if (messageInputRef.current) {
-                                            messageInputRef.current.style.height = "auto";
-                                        }
-                                    }}
-                                >
-                                    ×
-                                </button>
-                            </div>
-                        )}
 
                         {selectedAttachments.length > 0 && (
                             <div className="attachment-preview-list">
@@ -1269,12 +1587,6 @@ function ChatWindow({
                             </div>
                         )}
 
-                        {selectedAttachments.length > 0 && (
-                            <p className="attachment-notice">
-                                Attachments are for preview only and cannot be sent yet.
-                            </p>
-                        )}
-
                         <div className="chat-input-toolbar">
                             <button type="button" className="icon-button" title="Attach file"
                                 onClick={() => fileInputRef.current?.click()}>
@@ -1306,14 +1618,16 @@ function ChatWindow({
                                 <Smile size={20} />
                             </button>
 
-                            <button className="send-button" onClick={handleSend} disabled={!message.trim()}
-                                title={editingMessage ? "Save changes" : "Send message"}
+                            <button
+                                className="send-button"
+                                onClick={handleSend}
+                                disabled={
+                                    isUploading ||
+                                    (!message.trim() && selectedAttachments.length === 0)
+                                }
+                                title={isUploading ? "Uploading..." : "Send message"}
                             >
-                                {editingMessage ? (
-                                    <Check size={18} />
-                                ) : (
-                                    <Send size={18} />
-                                )}
+                                <Send size={18} />
                             </button>
 
                         </div>
@@ -1336,9 +1650,27 @@ function ChatWindow({
                         status={conversation.status}
                         members={roomMembers}
                         presenceByUser={presenceByUser}
+                        roomOwner={conversation.owner || ""}
                         currentUsername={currentUser?.username || currentUser?.id}
+                        username={conversation.name}
+                        isMessageSearchOpen={isMessageSearchOpen}
+                        messageSearchQuery={messageSearchQuery}
+                        messageSearchResults={messageSearchResultsForPanel}
+                        activeSearchResultIndex={activeSearchResultIndex}
+                        senderOptions={senderOptions}
+                        messageSenderFilter={messageSenderFilter}
+                        onMessageSenderFilterChange={handleMessageSenderFilterChange}
+                        messageStartDate={messageStartDate}
+                        messageEndDate={messageEndDate}
+                        onMessageDateFilterChange={handleMessageDateFilterChange}
+                        onClearMessageDateFilter={handleClearMessageDateFilter}
+                        onMessageSearchChange={handleMessageSearchChange}
+                        onNavigateSearchResult={handleNavigateSearchResult}
+                        onCloseMessageSearch={() => { setIsMessageSearchOpen(false); setIsInfoPanelOpen(false); }}
                         isMuted={isConversationMuted(conversation, conversation?.type, mutedConversations)}
                         onToggleMute={() => onToggleMuteConversation?.(conversation, conversation?.type)}
+                        isPinned={isConversationPinned(conversation, conversation?.type, pinnedConversations)}
+                        onTogglePin={() => onTogglePinConversation?.(conversation)}
                         onAddMember={() => setIsAddMemberOpen(true)}
                         onRemoveMember={(memberName) => {
                             console.log("Remove member:", memberName);
@@ -1347,6 +1679,18 @@ function ChatWindow({
                             const roomId = conversation.id || conversation._id || conversation.name;
                             if (typeof onUpdateConversationName === "function") {
                                 onUpdateConversationName(roomId, newName);
+                            }
+                        }}
+                        onLeaveRoom={() => {
+                            const targetRoomName = conversation?.name;
+                            if (targetRoomName && typeof onLeaveRoom === "function") {
+                                onLeaveRoom(targetRoomName);
+                            }
+                        }}
+                        onDeleteRoom={() => {
+                            const targetRoomName = conversation?.name;
+                            if (targetRoomName && typeof onDeleteRoom === "function") {
+                                onDeleteRoom(targetRoomName);
                             }
                         }}
                     />
@@ -1364,10 +1708,49 @@ function ChatWindow({
             <AddMemberModal
                 isOpen={isAddMemberOpen}
                 onClose={() => setIsAddMemberOpen(false)}
-                existingMembers={roomMembers.map(m => m.name || m)}
-                onAddMembers={(newMemberIds) => {
-                    const addedMembersFormatted = newMemberIds.map(id => ({ name: id, avatar: '' }));
-                    setGroupMembers(prev => [...prev, ...addedMembersFormatted]);
+                existingMembers={roomMembers.map((m) => m.name || m)}
+                roomName={conversation?.name || ""}
+                roomOwner={
+                    conversation?.owner ||
+                    conversation?.ownerName ||
+                    conversation?.createdBy ||
+                    conversation?.creator ||
+                    ""
+                }
+                onAddMembers={async (selectedMemberNames) => {
+                    const roomName = conversation?.name;
+                    const invitedBy = currentUser?.username || currentUser?.id || "";
+                    const targets = Array.isArray(selectedMemberNames)
+                        ? selectedMemberNames
+                            .map((name) => String(name || "").trim())
+                            .filter(Boolean)
+                        : [];
+
+                    if (!roomName || targets.length === 0) return;
+
+                    for (const targetName of targets) {
+                        const inviteMes = encodeGroupInviteMessage({
+                            roomName,
+                            invitedBy,
+                            targetUsername: targetName,
+                        });
+
+                        createGroupInvite({
+                            targetUsername: targetName,
+                            roomName,
+                            invitedBy,
+                        });
+
+                        try {
+                            await sendPeopleChatMessage(targetName, inviteMes);
+                        } catch (err) {
+                            console.warn("[GROUP INVITE] Cannot send socket invite:", err);
+                        }
+                    }
+
+                    window.dispatchEvent(new Event("group-invites-updated"));
+                    setIsAddMemberOpen(false);
+                    alert(`Đã gửi lời mời vào nhóm "${roomName}" tới ${targets.length} thành viên.`);
                 }}
             />
 

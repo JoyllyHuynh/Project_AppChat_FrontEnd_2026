@@ -64,11 +64,6 @@ function Sidebar({ theme, onToggleTheme }) {
                     <Users size={22} />
                 </button>
 
-
-                <button className="nav-item" title="Groups">
-                    <UsersRound size={22} />
-                </button>
-
                 <button
                     className={`nav-item ${isNotificationsPage ? "active" : ""}`}
                     title="Notifications"

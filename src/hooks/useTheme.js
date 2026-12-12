@@ -4,7 +4,11 @@ const STORAGE_KEY = "webchat_theme";
 
 const readTheme = () => {
     const savedTheme = localStorage.getItem(STORAGE_KEY);
-    return savedTheme === "light" || savedTheme === "dark" ? savedTheme : "dark";
+    return savedTheme === "light" || savedTheme === "dark" ? savedTheme : "light";
+};
+
+export const applyStoredTheme = () => {
+    document.documentElement.setAttribute("data-theme", readTheme());
 };
 
 export default function useTheme() {

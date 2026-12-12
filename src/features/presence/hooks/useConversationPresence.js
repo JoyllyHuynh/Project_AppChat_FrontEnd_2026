@@ -2,9 +2,10 @@ import { useMemo } from "react";
 import { useSelector } from "react-redux";
 import { applyPresence, buildOnlineStatuses, getActiveOnlineStatus, pickPresenceNames} from "../services/presenceUtils";
 import usePresence from "./usePresence";
+import useVisiblePresence from "./useVisiblePresence";
 
 export default function useConversationPresence(conversations, activeConversation) {
-    const byUser = useSelector((state) => state.presence.byUser);
+    const byUser = useVisiblePresence();
     const membersByRoom = useSelector(
         (state) => state.chat.membersByRoom
     );

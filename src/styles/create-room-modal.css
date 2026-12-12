@@ -48,7 +48,7 @@
     border-radius: 50%;
 }
 
-.zalo-modal- close-btn:hover {
+.zalo-modal-close-btn:hover {
     background-color: #f3f4f6;
     color: #111827;
 }
@@ -199,4 +199,119 @@
 .zalo-btn-submit:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+}
+[data-theme="dark"] .zalo-modal-overlay,
+.dark .zalo-modal-overlay {
+    background-color: rgba(0, 0, 0, 0.65);
+}
+
+[data-theme="dark"] .zalo-modal-container,
+.dark .zalo-modal-container {
+    background: #1a212e;
+    border: 1px solid #2b3548;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] .zalo-modal-header,
+.dark .zalo-modal-header {
+    border-bottom-color: #2b3548;
+}
+
+[data-theme="dark"] .zalo-modal-header h3,
+.dark .zalo-modal-header h3,
+[data-theme="dark"] .zalo-contact-name,
+.dark .zalo-contact-name {
+    color: #f3f4f6;
+}
+
+[data-theme="dark"] .zalo-modal-close-btn,
+.dark .zalo-modal-close-btn,
+[data-theme="dark"] .zalo-section-title,
+.dark .zalo-section-title {
+    color: #9ca3af;
+}
+
+[data-theme="dark"] .zalo-modal-close-btn:hover,
+.dark .zalo-modal-close-btn:hover {
+    background-color: #263042;
+    color: #f3f4f6;
+}
+
+[data-theme="dark"] .zalo-group-avatar-btn,
+.dark .zalo-group-avatar-btn {
+    background-color: #242e40;
+    border-color: #3b4861;
+    color: #cbd5e1;
+}
+
+[data-theme="dark"] .zalo-group-avatar-btn:hover,
+.dark .zalo-group-avatar-btn:hover {
+    background-color: #2d394f;
+    color: #ffffff;
+}
+
+[data-theme="dark"] .zalo-group-name-input,
+.dark .zalo-group-name-input {
+    border-bottom-color: #334155;
+    color: #f3f4f6;
+}
+
+[data-theme="dark"] .zalo-group-name-input::placeholder,
+.dark .zalo-group-name-input::placeholder {
+    color: #6b7280;
+}
+
+[data-theme="dark"] .zalo-group-name-input:focus,
+.dark .zalo-group-name-input:focus {
+    border-bottom-color: #3b82f6;
+}
+
+[data-theme="dark"] .zalo-member-search-input,
+.dark .zalo-member-search-input {
+    background-color: #131924;
+    border-color: #2e394d;
+    color: #f3f4f6;
+}
+
+[data-theme="dark"] .zalo-member-search-input::placeholder,
+.dark .zalo-member-search-input::placeholder {
+    color: #6b7280;
+}
+
+[data-theme="dark"] .zalo-member-search-icon,
+.dark .zalo-member-search-icon {
+    color: #6b7280;
+}
+
+[data-theme="dark"] .zalo-contact-item:hover,
+.dark .zalo-contact-item:hover {
+    background-color: #242e40;
+}
+
+[data-theme="dark"] .zalo-checkbox,
+.dark .zalo-checkbox {
+    accent-color: #3b82f6;
+}
+
+[data-theme="dark"] .zalo-modal-footer,
+.dark .zalo-modal-footer {
+    background-color: #151b26;
+    border-top-color: #2b3548;
+}
+
+[data-theme="dark"] .zalo-btn-cancel,
+.dark .zalo-btn-cancel {
+    background-color: #242e40;
+    color: #e5e7eb;
+}
+
+[data-theme="dark"] .zalo-btn-cancel:hover,
+.dark .zalo-btn-cancel:hover {
+    background-color: #2f3b52;
+}
+
+[data-theme="dark"] .zalo-btn-submit,
+.dark .zalo-btn-submit {
+    background-color: #3b82f6;
+    color: #ffffff;
 }

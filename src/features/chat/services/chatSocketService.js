@@ -86,18 +86,37 @@ export const getRoomChatMessages = async (name, page = 1) => {
         if (!Array.isArray(messages)) {
             throw new Error("Không tìm thấy danh sách tin nhắn nhóm.");
         }
+
         const memberList = data.userList ?? data.user;
 
         const members = Array.isArray(memberList)
             ? memberList.map((user) => ({
+                ...user,
                 id: user.id,
                 name: user.name,
             }))
             : null;
 
+        const explicitOwner =
+            data.own ||
+            data.owner ||
+            data.ownerName ||
+            data.createdBy ||
+            data.creator ||
+            members?.find(
+                (m) =>
+                    m.isOwner === true ||
+                    m.owner === true ||
+                    ["owner", "admin", "leader", "host", "creator"].includes(
+                        String(m.role || m.memberRole || "").trim().toLowerCase()
+                    )
+            )?.name ||
+            (Array.isArray(members) && members.length > 0 ? members[0].name : "");
+
         return {
             messages,
             members,
+            owner: String(explicitOwner || "").trim(),
         };
     } catch (error) {
         console.error("[Chat API] GET_ROOM_CHAT_MES failed:", error);
@@ -109,30 +128,15 @@ export const getRoomChatMessages = async (name, page = 1) => {
  * Lấy danh sách thành viên nhóm.
  * @param {string} name
  */
+
 export const getRoomMembers = async (name) => {
-    if (!name?.trim()) {
-        throw new Error("Tên phòng không được để trống.");
-    }
+    const { members, owner } = await getRoomChatMessages(name, 1);
 
-    const data = await request("GET_ROOM_CHAT_MES", {
-        name: name.trim(),
-        page: 1,
-    });
-
-    if (!data) {
-        throw new Error("Không nhận được dữ liệu phòng.");
-    }
-
-    const memberList = data.userList ?? data.user;
-
-    if (!Array.isArray(memberList)) {
+    if (!Array.isArray(members)) {
         throw new Error("Danh sách thành viên nhóm không hợp lệ.");
     }
 
-    return memberList.map((user) => ({
-        id: user.id,
-        name: user.name,
-    }));
+    return { members, owner };
 };
 
 
@@ -196,6 +200,28 @@ export const joinRoom = async (name) => {
     }
 };
 
+
+export const outRoom = async (name) => {
+    try {
+        const trimmedName = name?.trim();
+
+        if (!trimmedName) {
+            throw new Error("Tên phòng không được để trống.");
+        }
+
+        const data = await request("OUT_ROOM", {
+            name: trimmedName,
+        });
+
+        console.log("[OUT_ROOM] Response:", data);
+
+        return data;
+    } catch (error) {
+        console.error("[Chat API] OUT_ROOM failed:", error);
+        throw error;
+    }
+};
+
 export const getUserList = async () => {
     try {
         const data = await request("GET_USER_LIST", {});
@@ -234,5 +260,27 @@ export const createChatRoom = async (name) => {
     } catch (error) {
         console.error("[Chat API] CREATE_ROOM failed:", error);
         throw error;
+    }
+};
+
+export const deleteRoom = async (name) => {
+    const trimmedName = name?.trim();
+
+    if (!trimmedName) {
+        throw new Error("Tên phòng không được để trống.");
+    }
+
+    try {
+        const data = await request("DELETE_ROOM", {
+            name: trimmedName,
+        });
+        console.log("[DELETE_ROOM] Response:", data);
+        return { deletedOnServer: true, data };
+    } catch (error) {
+        console.warn(
+            "[DELETE_ROOM] Server không hỗ trợ DELETE_ROOM, xóa cục bộ trên client:",
+            error
+        );
+        return { deletedOnServer: false, localOnly: true };
     }
 };

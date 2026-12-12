@@ -15,9 +15,12 @@ import "./styles/chat-layout.css";
 import "./styles/pages.css";
 import "./styles/themes.css";
 
+import { applyStoredTheme } from "./hooks/useTheme";
+
 authService.onSessionExpired?.(() => store.dispatch(sessionExpired()));
 if (store.getState().auth.user) store.dispatch(restoreSession());
 
+applyStoredTheme();
 ReactDOM.createRoot(document.getElementById("root")).render(
     <React.StrictMode>
         <Provider store={store}>

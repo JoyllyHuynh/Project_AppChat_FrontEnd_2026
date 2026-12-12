@@ -7,10 +7,12 @@ import {
     Trash2,
     X,
     Users,
+    Pin,
 } from "lucide-react";
 import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { searchServerUsers } from "../../user/userSlice";
+import Avatar from "../../../components/common/Avatar";
 
 const DEFAULT_LABEL_COLOR = "#3B82F6";
 
@@ -76,6 +78,13 @@ function ConversationList({
         serverSearchError,
     } = useSelector((state) => state.user);
 
+    const avatarByUser = useSelector(
+        (state) => state.avatar?.byUser ?? {}
+    );
+
+    const getSharedAvatar = (username) =>
+        avatarByUser[String(username || "").trim().toLowerCase()];
+
     const [showSearchResults, setShowSearchResults] = useState(false);
 
     const filteredServerSearchResults = serverSearchResults.filter((item) => {
@@ -117,7 +126,7 @@ function ConversationList({
         event.preventDefault();
 
         if (!labelName.trim()) {
-            setLabelError("Vui lòng nhập tên nhãn.");
+            setLabelError("Please enter a label name.");
             return;
         }
 
@@ -131,7 +140,7 @@ function ConversationList({
 
         if (!success) {
             setLabelError(
-                "Tên nhãn đã tồn tại hoặc không hợp lệ."
+                "This label name already exists or is invalid"
             );
             return;
         }
@@ -139,9 +148,12 @@ function ConversationList({
         handleCancelForm();
     };
 
+    const normalizeNameForSearch = (value) =>
+    String(value || "").trim().toLocaleLowerCase("vi");
+
     const handleDeleteLabel = (label) => {
         const confirmed = window.confirm(
-            `Bạn có chắc muốn xóa nhãn "${label.name}" không?`
+            `Are you sure you want to delete the label "${label.name}"?`
         );
 
         if (!confirmed) return;
@@ -155,16 +167,39 @@ function ConversationList({
 
     const handleServerSearch = async () => {
         const trimmedKeyword = keyword.trim();
+        if (!trimmedKeyword || serverSearchLoading) return;
 
-        if (!trimmedKeyword) return;
+        setKeyword("");
+        setShowSearchResults(false);
+        setSearchMode("all");
 
-        try {
-            setShowSearchResults(true);
+        const existing = conversations.find(
+            (conversation) =>
+                normalizeNameForSearch(conversation.name) ===
+                    normalizeNameForSearch(trimmedKeyword) &&
+                (
+                    searchMode === "all" ||
+                    (searchMode === "users" && Number(conversation.type) === 0) ||
+                    (searchMode === "rooms" && Number(conversation.type) === 1)
+                )
+        );
 
-            await dispatch(searchServerUsers());
-        } catch (error) {
-            console.error("[SEARCH] Failed:", error);
+        if (existing) {
+            onSelect(existing.id);
+            return;
         }
+
+        if (searchMode === "users") {
+            await onSearchUser(trimmedKeyword);
+            return;
+        }
+
+        if (searchMode === "rooms") {
+            await onSearchRoom(trimmedKeyword);
+            return;
+        }
+
+        await onSearchUser(trimmedKeyword);
     };
 
     return (
@@ -350,14 +385,20 @@ function ConversationList({
                                         }
                                     }}
                                 >
-                                    <div className={`conversation-avatar ${Number(item.type) === 1 ? "group-avatar" : ""
-                                        }`}>
+                                    
+                                    <div className={`conversation-avatar ${Number(item.type) === 1 ? "group-avatar" : ""}`}>
                                         {Number(item.type) === 1 ? (
                                             <Users size={23} />
                                         ) : (
-                                            <span>
-                                                {item.name?.charAt(0)?.toUpperCase()}
-                                            </span>
+                                            <Avatar
+                                                src={
+                                                    getSharedAvatar(item.name) ||
+                                                    item.avatar ||
+                                                    item.avatarUrl ||
+                                                    ""
+                                                }
+                                                alt={item.name || "User"}
+                                            />
                                         )}
                                     </div>
 
@@ -404,9 +445,14 @@ function ConversationList({
                                             {Number(conversation.type) === 1 ? (
                                                 <Users size={23} />
                                             ) : (
-                                                <img
-                                                    src={conversation.avatar}
-                                                    alt={conversation.customName || conversation.name}
+                                                <Avatar
+                                                    src={
+                                                        getSharedAvatar(conversation.name) ||
+                                                        conversation.avatar ||
+                                                        conversation.avatarUrl ||
+                                                        ""
+                                                    }
+                                                    alt={conversation.customName || conversation.name || "User"}
                                                 />
                                             )}
 
@@ -419,11 +465,11 @@ function ConversationList({
                                             <div className="conversation-top">
                                                 <div className="conversation-name-wrapper">
                                                     <h4>{conversation.customName || conversation.name}</h4>
-
+                                                    {conversation.pinned && (<Pin size={13} className="conversation-pin-icon" />)}
                                                     {Number(conversation.type) === 1 && (
                                                         <span className="group-chat-badge">
                                                             <Users size={12} />
-                                                            Group
+                                                                Group
                                                         </span>
                                                     )}
                                                 </div>
@@ -470,7 +516,7 @@ function ConversationList({
                                     <button
                                         type="button"
                                         className="conversation-label-action"
-                                        title="Gán nhãn"
+                                        title="Assign label"
                                         onClick={() =>
                                             setOpenLabelConversationId((prev) =>
                                                 prev === conversation.id
@@ -485,7 +531,7 @@ function ConversationList({
                                     {openLabelConversationId === conversation.id && (
                                         <div className="conversation-label-menu">
                                             <div className="conversation-label-menu-title">
-                                                Chọn nhãn
+                                                Select label
                                             </div>
 
                                             <button
@@ -496,7 +542,7 @@ function ConversationList({
                                                     setOpenLabelConversationId(null);
                                                 }}
                                             >
-                                                Không có nhãn
+                                                No label
                                             </button>
 
                                             {labels.map((label) => (

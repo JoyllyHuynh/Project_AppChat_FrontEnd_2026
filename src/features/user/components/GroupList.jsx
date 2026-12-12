@@ -1,90 +1,118 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { Search, UsersRound, MessageSquare } from "lucide-react";
 import "../../../styles/group-list.css";
 
-const KNOWN_KEYS = [
-  "webchat_conversations",
-  "conversations",
-  "chat_conversations",
-  "rooms",
-  "groups",
-];
+const HIDDEN_ROOM_NAMES = new Set([
+  "webchat_avatars",
+  "webchat_avatars_test",
+]);
 
-const readGroupsFromLocalStorage = () => {
+const normalizeName = (value) => String(value || "").trim().toLowerCase();
+
+const readJoinedGroupsForUser = (username, membersByRoom = {}) => {
+  const cleanUser = normalizeName(username);
+  if (!cleanUser) return [];
+
+  const storageKey = `webchat_conversations_${cleanUser}`;
+
   try {
-    const candidates = [];
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return [];
 
-    for (const key of KNOWN_KEYS) {
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        candidates.push(...parsed);
-      } else if (Array.isArray(parsed?.conversations)) {
-        candidates.push(...parsed.conversations);
-      }
-    }
-
-    if (candidates.length === 0) {
-      for (let i = 0; i < localStorage.length; i += 1) {
-        const key = localStorage.key(i);
-        if (!key || key === "webchat_theme") continue;
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        try {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            candidates.push(...parsed);
-          } else if (Array.isArray(parsed?.conversations)) {
-            candidates.push(...parsed.conversations);
-          }
-        } catch {
-        }
-      }
-    }
+    const parsed = JSON.parse(raw);
+    const items = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.conversations)
+      ? parsed.conversations
+      : [];
 
     const seen = new Set();
-    return candidates
+
+    return items
       .filter((item) => item && Number(item.type) === 1)
       .filter((item) => {
-        const key = String(item.name || item.id || "");
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
+        const roomName = String(item.name || "").trim();
+        const normalizedRoom = normalizeName(roomName);
+
+        if (!normalizedRoom || HIDDEN_ROOM_NAMES.has(normalizedRoom)) {
+          return false;
+        }
+
+        if (seen.has(normalizedRoom)) {
+          return false;
+        }
+        const roomMembers = membersByRoom?.[roomName] ?? membersByRoom?.[normalizedRoom];
+        if (Array.isArray(roomMembers) && roomMembers.length > 0) {
+          const isMember = roomMembers.some((member) => {
+            const memberName =
+              typeof member === "string"
+                ? member
+                : member?.name || member?.username || member?.userName || "";
+            return normalizeName(memberName) === cleanUser;
+          });
+
+          if (!isMember) {
+            return false;
+          }
+        }
+
+        seen.add(normalizedRoom);
         return true;
       });
   } catch (error) {
-    console.error("[GroupList] Failed to read groups from localStorage:", error);
+    console.error("[GroupList] Failed to read joined groups:", error);
     return [];
   }
 };
 
 export const GroupList = () => {
   const navigate = useNavigate();
-  const [groups, setGroups] = useState(() => readGroupsFromLocalStorage());
+  const authUser = useSelector((state) => state.auth?.user);
+  const membersByRoom = useSelector((state) => state.chat?.membersByRoom || {});
+  const username = authUser?.username || "";
+
+  const [groups, setGroups] = useState(() =>
+    readJoinedGroupsForUser(username, membersByRoom)
+  );
   const [searchTerm, setSearchTerm] = useState("");
 
+  const syncGroups = useCallback(() => {
+    setGroups(readJoinedGroupsForUser(username, membersByRoom));
+  }, [username, membersByRoom]);
+
   useEffect(() => {
-    setGroups(readGroupsFromLocalStorage());
+    syncGroups();
+  }, [syncGroups]);
+
+  useEffect(() => {
+    const cleanUser = normalizeName(username);
+    const targetKey = cleanUser ? `webchat_conversations_${cleanUser}` : null;
 
     const handleStorageChange = (e) => {
-      if (!e.key || e.key !== "webchat_theme") {
-        setGroups(readGroupsFromLocalStorage());
+      if (!e.key || !targetKey || e.key === targetKey) {
+        syncGroups();
       }
     };
 
     window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
-  }, []);
+    window.addEventListener("focus", syncGroups);
+
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("focus", syncGroups);
+    };
+  }, [username, syncGroups]);
 
   const filteredGroups = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
     const list = !keyword
       ? groups
       : groups.filter((group) => {
-        const displayName = String(group.customName || group.name || "").toLowerCase();
-        return displayName.includes(keyword);
-      });
+          const displayName = String(group.customName || group.name || "").toLowerCase();
+          return displayName.includes(keyword);
+        });
 
     return [...list].sort((a, b) => {
       const nameA = String(a.customName || a.name || "");
@@ -126,7 +154,7 @@ export const GroupList = () => {
         <div className="group-search-box">
           <input
             type="text"
-            placeholder="Tìm nhóm..."
+            placeholder="Search Groups..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="group-search-input"
@@ -141,7 +169,7 @@ export const GroupList = () => {
           <p className="group-list-empty-text">
             {searchTerm.trim()
               ? "Không tìm thấy nhóm phù hợp."
-              : "Chưa có nhóm hoặc cộng đồng nào."}
+              : "Bạn chưa tham gia nhóm hoặc cộng đồng nào."}
           </p>
         </div>
       ) : (
