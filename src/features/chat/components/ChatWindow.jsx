@@ -1657,6 +1657,7 @@ function ChatWindow({
                         presenceByUser={presenceByUser}
                         roomOwner={conversation.owner || ""}
                         currentUsername={currentUser?.username || currentUser?.id}
+                        username={conversation.name}
                         isMessageSearchOpen={isMessageSearchOpen}
                         messageSearchQuery={messageSearchQuery}
                         messageSearchResults={messageSearchResultsForPanel}

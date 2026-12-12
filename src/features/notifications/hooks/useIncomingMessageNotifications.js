@@ -10,6 +10,7 @@ import { loadMutedConversations } from "../../chat/services/mutedConversationSer
 import { isAvatarRoom } from "../../chat/services/avatarRoomService";
 import { applyIncomingMessageToCache } from "../../chat/services/conversationCache";
 import { parseGroupInviteMessage } from "../../chat/services/groupInviteService";
+import { isProfileRoom } from "../../chat/services/profileRoomService";
 
 const showDesktopNotification = ({ title, body, tag }) => {
     try {
@@ -42,7 +43,7 @@ export default function useIncomingMessageNotifications() {
             const messages = Array.isArray(payload) ? payload : [payload];
             const mutedConversations = loadMutedConversations();
             messages.forEach((message) => {
-                if (isAvatarRoom(message?.to)) return;
+                if (isAvatarRoom(message?.to) || isProfileRoom(message?.to)) return;
                 if (!latest.current.pathname.startsWith("/chat")) {
                     applyIncomingMessageToCache({ username, message });
                 }

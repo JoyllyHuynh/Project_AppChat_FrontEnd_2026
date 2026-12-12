@@ -10,6 +10,7 @@ import { validateProfile } from "../../../utils/validators";
 import { resizeImageToDataUrl, validateAvatarFile } from "../../../utils/image";
 import { uploadImage } from "../../../services/cloudinaryService";
 import { publishAvatar } from "../../chat/services/avatarRoomService";
+import { publishProfile } from "../../chat/services/profileRoomService";
 
 const STATUS_OPTIONS = [
     { value: "online", label: "Online" },
@@ -75,6 +76,12 @@ function ProfilePage() {
 
         if (updateProfile.fulfilled.match(result)) {
             setEditing(false);
+            publishProfile({
+                fullName: form.fullName,
+                email: form.email,
+                phone: form.phone,
+                bio: form.bio,
+            }).catch((error) => console.error("[PROFILE] Cannot share profile:", error));
             flash.show("success", "Profile updated.");
         } else {
             flash.show("error", result.payload || "Could not save your profile. Try again.");

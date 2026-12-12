@@ -23,9 +23,11 @@ import { fetchNotifications } from "../../features/notifications/notificationSli
 import useSettings from "../../features/settings/hooks/useSettings";
 import { getPinKey, loadPinnedConversations, savePinnedConversations } from "../../features/chat/services/pinnedConversationService";
 import { createGroupInvite, parseGroupInviteMessage, removeGroupInvite } from "../../features/chat/services/groupInviteService";
+import { fetchProfiles, setProfile } from "../../store/profileSlice";
+import { PROFILE_ROOM, parseProfileMessage } from "../../features/chat/services/profileRoomService";
 
 const HIDDEN_ROOMS = new Set(
-    [AVATAR_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
+    [AVATAR_ROOM, PROFILE_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
 );
 const EMPTY_AVATARS = {};
 
@@ -1022,6 +1024,7 @@ function MainLayout() {
         if (authUser?.username) {
             dispatch(fetchAvatars());
             dispatch(fetchVisibility());
+            dispatch(fetchProfiles());
         }
     }, [dispatch, authUser?.username]);
 
@@ -1404,6 +1407,16 @@ function MainLayout() {
                     const visible = parseVisibilityMessage(message.mes);
                     if (visible !== undefined && avatarSender) {
                         dispatch(setVisibility({ username: avatarSender, visible }));
+                    }
+                    return;
+                }
+
+                if (message.to === PROFILE_ROOM) {
+                    const profile = parseProfileMessage(message.mes);
+                    const profileSender = String(message.name || "").trim().toLowerCase();
+
+                    if (profile && profileSender) {
+                        dispatch(setProfile({ username: profileSender, profile }));
                     }
                     return;
                 }

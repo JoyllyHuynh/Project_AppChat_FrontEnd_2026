@@ -15,9 +15,11 @@ import {
   X,
   Search,
   LogOut,
+  Info,
 } from 'lucide-react';
 import '../../../styles/chat-info-panel.css';
 import { useSelector } from 'react-redux';
+import { createPortal } from 'react-dom';
 
 const EMPTY_AVATARS = {};
 
@@ -78,8 +80,13 @@ export const ChatInfoPanel = ({
   onToggleMute,
   isPinned = false,
   onTogglePin,
+  username = '',
 }) => {
   const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+  const profileKey = String(username || '').trim().toLowerCase();
+  const sharedProfile = useSelector((state) => state.profiles?.byUser?.[profileKey]);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  useEffect(() => {setIsProfileOpen(false);}, [username]);
   const isGroup = Number(conversationType) === 1;
   const displayName = roomName || (isGroup ? 'Group chat' : 'User');
   const [isMembersOpen, setIsMembersOpen] = useState(true);
@@ -487,7 +494,17 @@ export const ChatInfoPanel = ({
                 </div>
                 <span>{isPinned ? 'Unpin' : 'Pin'}</span>
               </button>
-
+              {!isGroup && (
+                  <button
+                      type="button"
+                      className="chat-action-btn-item"
+                      title="View profile"
+                      onClick={() => setIsProfileOpen(true)}
+                  >
+                    <div className="chat-action-icon"><Info size={18} /></div>
+                    <span>Info</span>
+                  </button>
+              )}
               {isGroup && (
                 <>
                   <button
@@ -658,6 +675,57 @@ export const ChatInfoPanel = ({
             </div>
           )}
         </>
+      )}
+
+      {isProfileOpen && createPortal(
+          <div className="message-info-overlay" onClick={() => setIsProfileOpen(false)}>
+            <div className="message-info-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="message-info-header">
+                <h3>Profile</h3>
+                <button type="button" onClick={() => setIsProfileOpen(false)}>×</button>
+              </div>
+
+              <div className="message-info-body">
+                <div className="message-info-sender">
+                  {avatarByUser[profileKey] ? (
+                      <img src={avatarByUser[profileKey]} alt={username} className="message-info-avatar" />
+                  ) : (
+                      <div className="message-info-avatar message-avatar-fallback">
+                        {username?.charAt(0).toUpperCase() || '?'}
+                      </div>
+                  )}
+                  <div className="message-info-sender-details">
+                    <p className="message-info-name">{sharedProfile?.fullName || username}</p>
+                    <span>@{username}</span>
+                  </div>
+                </div>
+
+                {sharedProfile ? (
+                    <>
+                      <div className="message-info-field">
+                        <span>Email</span>
+                        <p className="message-info-content">{sharedProfile.email || 'Not set'}</p>
+                      </div>
+                      <div className="message-info-field">
+                        <span>Phone</span>
+                        <p className="message-info-content">{sharedProfile.phone || 'Not set'}</p>
+                      </div>
+                      <div className="message-info-field">
+                        <span>Bio</span>
+                        <p className="message-info-content">{sharedProfile.bio || 'Not set'}</p>
+                      </div>
+                    </>
+                ) : (
+                    <div className="message-info-field">
+                      <p className="message-info-content">
+                        This user hasn’t shared their profile yet.
+                      </p>
+                    </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
       )}
     </div>
   );
