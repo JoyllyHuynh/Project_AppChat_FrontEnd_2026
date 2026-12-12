@@ -31,12 +31,6 @@ export const SETTING_GROUPS = [
                 description: "Let others see when you’re online.",
                 defaultValue: true,
             },
-            {
-                key: "readReceipts",
-                label: "Read receipts",
-                description: "Let others know when you’ve read their messages.",
-                defaultValue: true,
-            },
         ],
     },
 ];
