@@ -317,7 +317,6 @@ function ChatWindow({
     pinnedConversations = [],
     onTogglePinConversation,
     onLeaveRoom,
-    onDeleteRoom,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
