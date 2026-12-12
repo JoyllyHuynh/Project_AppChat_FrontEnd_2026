@@ -95,24 +95,26 @@
   text-align: center;
   word-break: break-word;
 }
-
 .chat-info-actions {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
 .chat-info-actions-direct {
-  display: flex;
-  justify-content: center;
-  gap: 32px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 260px;
+  margin: 0 auto;
 }
 
 .chat-action-btn-item {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
+  text-align: center;
+  min-width: 0;
   gap: 6px;
   padding: 6px 4px;
   border: none;
@@ -123,7 +125,6 @@
   font-size: 12px;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
-
 .chat-action-btn-item:hover {
   background-color: var(--color-surface-hover);
   color: var(--color-text);

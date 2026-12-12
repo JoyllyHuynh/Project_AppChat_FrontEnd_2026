@@ -335,9 +335,8 @@ export const ChatInfoPanel = ({
               <button
                 type="button"
                 key={item.id ?? index}
-                className={`chat-info-search-result ${
-                  index === activeSearchResultIndex ? 'selected' : ''
-                }`}
+                className={`chat-info-search-result ${index === activeSearchResultIndex ? 'selected' : ''
+                  }`}
                 onClick={() => onNavigateSearchResult?.(index)}
               >
                 <span className="chat-info-search-sender">{item.senderId}</span>
@@ -393,19 +392,19 @@ export const ChatInfoPanel = ({
         <>
           <div className="chat-info-main">
             {isGroup ? (
-                <div className="chat-info-avatar-group">
-                    <Users size={32} color="#0068ff" />
-                </div>
+              <div className="chat-info-avatar-group">
+                <Users size={32} color="#0068ff" />
+              </div>
             ) : (
-                <Avatar
-                    src={
-                        avatarByUser[
-                            String(username || "").trim().toLowerCase()
-                        ] || avatar
-                    }
-                    alt={displayName}
-                    className="chat-info-avatar-img"
-                />
+              <Avatar
+                src={
+                  avatarByUser[
+                  String(username || "").trim().toLowerCase()
+                  ] || avatar
+                }
+                alt={displayName}
+                className="chat-info-avatar-img"
+              />
             )}
 
             {isEditingName ? (
@@ -469,9 +468,8 @@ export const ChatInfoPanel = ({
             )}
 
             <div
-              className={`chat-info-actions ${
-                isGroup ? '' : 'chat-info-actions-direct'
-              }`}
+              className={`chat-info-actions ${!isGroup || isCurrentUserOwner ? 'chat-info-actions-direct' : ''
+                }`}
             >
               <button
                 type="button"
@@ -587,7 +585,7 @@ export const ChatInfoPanel = ({
                   ) : (
                     sortedMembers.map((member, index) => {
                       const memberName =
-                      typeof member === 'string'
+                        typeof member === 'string'
                           ? member
                           : member.username || member.userName || member.name || '';
                       const memberStatus = getMemberStatus(member);
@@ -602,18 +600,17 @@ export const ChatInfoPanel = ({
                           <div className="member-info">
                             <div className="member-avatar-wrap">
                               <Avatar
-                                  src={
-                                      avatarByUser[
-                                          String(memberName || "").trim().toLowerCase()
-                                      ] || member?.avatar || member?.avatarUrl
-                                  }
-                                  alt={memberName || "Member"}
-                                  className="member-avatar"
+                                src={
+                                  avatarByUser[
+                                  String(memberName || "").trim().toLowerCase()
+                                  ] || member?.avatar || member?.avatarUrl
+                                }
+                                alt={memberName || "Member"}
+                                className="member-avatar"
                               />
                               <span
-                                className={`member-status-dot ${
-                                  isOnline ? 'online' : 'offline'
-                                }`}
+                                className={`member-status-dot ${isOnline ? 'online' : 'offline'
+                                  }`}
                               />
                             </div>
 
@@ -628,9 +625,8 @@ export const ChatInfoPanel = ({
                               >
                                 <span className="member-name">{memberName}</span>
                                 <span
-                                  className={`member-role-badge ${
-                                    owner ? 'is-owner' : 'is-member'
-                                  }`}
+                                  className={`member-role-badge ${owner ? 'is-owner' : 'is-member'
+                                    }`}
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -650,9 +646,8 @@ export const ChatInfoPanel = ({
                               </div>
 
                               <span
-                                className={`member-status-text ${
-                                  isOnline ? 'online' : 'offline'
-                                }`}
+                                className={`member-status-text ${isOnline ? 'online' : 'offline'
+                                  }`}
                               >
                                 {isOnline ? 'Online' : 'Offline'}
                               </span>
@@ -689,9 +684,9 @@ export const ChatInfoPanel = ({
               <div className="message-info-body">
                 <div className="message-info-sender">
                   <Avatar
-                      src={avatarByUser[profileKey] || ""}
-                      alt={username || "User"}
-                      className="message-info-avatar"
+                    src={avatarByUser[profileKey] || ""}
+                    alt={username || "User"}
+                    className="message-info-avatar"
                   />
                   <div className="message-info-sender-details">
                     <p className="message-info-name">
