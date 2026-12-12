@@ -262,3 +262,25 @@ export const createChatRoom = async (name) => {
         throw error;
     }
 };
+
+export const deleteRoom = async (name) => {
+    const trimmedName = name?.trim();
+
+    if (!trimmedName) {
+        throw new Error("Tên phòng không được để trống.");
+    }
+
+    try {
+        const data = await request("DELETE_ROOM", {
+            name: trimmedName,
+        });
+        console.log("[DELETE_ROOM] Response:", data);
+        return { deletedOnServer: true, data };
+    } catch (error) {
+        console.warn(
+            "[DELETE_ROOM] Server không hỗ trợ DELETE_ROOM, xóa cục bộ trên client:",
+            error
+        );
+        return { deletedOnServer: false, localOnly: true };
+    }
+};
