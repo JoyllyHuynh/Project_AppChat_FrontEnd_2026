@@ -60,15 +60,6 @@ export const FriendSubSidebar = () => {
         </div>
 
         <div
-          onClick={() => navigate('/friends/requests')}
-          className={`sub-sidebar-item ${isActive('/friends/requests') ? 'active' : ''}`}
-        >
-          <UserPlus size={20} />
-          <span className="sub-sidebar-text">Friend Invitation
-</span>
-        </div>
-
-        <div
           onClick={() => navigate('/friends/invites')}
           className={`sub-sidebar-item ${isActive('/friends/invites') ? 'active' : ''}`}
         >

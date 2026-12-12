@@ -316,6 +316,7 @@ function ChatWindow({
     pinnedConversations = [],
     onTogglePinConversation,
     onLeaveRoom,
+    onDeleteRoom,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
@@ -1690,6 +1691,12 @@ function ChatWindow({
                             const targetRoomName = conversation?.name;
                             if (targetRoomName && typeof onLeaveRoom === "function") {
                                 onLeaveRoom(targetRoomName);
+                            }
+                        }}
+                        onDeleteRoom={() => {
+                            const targetRoomName = conversation?.name;
+                            if (targetRoomName && typeof onDeleteRoom === "function") {
+                                onDeleteRoom(targetRoomName);
                             }
                         }}
                     />
