@@ -6,7 +6,9 @@ import AddMemberModal from "./AddMemberModal";
 import { isConversationMuted } from "../services/mutedConversationService";
 import { isConversationPinned } from "../services/pinnedConversationService";
 import { send } from "../../../services/api/socketClient";
+import { uploadImage, uploadFile } from "../../../services/cloudinaryService";
 import { createGroupInvite, encodeGroupInviteMessage, } from "../services/groupInviteService";
+import { sendPeopleChatMessage } from "../services/chatSocketService";
 import {
     ArrowLeft,
     Phone,
@@ -17,13 +19,15 @@ import {
     Send,
     Image,
     Plus,
-    FileText,
-    FileArchive,
-    FileSpreadsheet,
-    FileType,
-    File,
     Users,
     UserRound,
+    Search,
+    FileText,
+    FileSpreadsheet,
+    Presentation,
+    FileArchive,
+    File,
+    LogOut
 } from "lucide-react";
 
 function getDateKey(timestamp) {
@@ -110,6 +114,116 @@ function formatMessageDateTime(timestamp) {
     });
 }
 
+function normalizeSearchText(text) {
+    return String(text || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
+}
+
+function getMessageLocalDate(timestamp) {
+    if (timestamp === null || timestamp === undefined || timestamp === "") {
+        return "";
+    }
+
+    const date = new Date(timestamp);
+
+    if (Number.isNaN(date.getTime())) {
+        return "";
+    }
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+function renderHighlightedText(text, query) {
+    const originalText = String(text || "");
+    const normalizedQuery = normalizeSearchText(query);
+
+    if (!normalizedQuery) return originalText;
+
+    const characters = Array.from(originalText);
+    let normalizedText = "";
+    const indexMap = [];
+
+    characters.forEach((character, index) => {
+        const normalizedCharacter = normalizeSearchText(character);
+
+        for (const char of normalizedCharacter) {
+            normalizedText += char;
+            indexMap.push(index);
+        }
+    });
+
+    const ranges = [];
+    let searchFrom = 0;
+
+    while (searchFrom < normalizedText.length) {
+        const matchIndex = normalizedText.indexOf(
+            normalizedQuery,
+            searchFrom
+        );
+
+        if (matchIndex === -1) break;
+
+        const start = indexMap[matchIndex];
+        const end = indexMap[
+            matchIndex + normalizedQuery.length - 1
+        ];
+
+        if (start !== undefined && end !== undefined) {
+            ranges.push({ start, end });
+        }
+
+        searchFrom = matchIndex + normalizedQuery.length;
+    }
+
+    if (ranges.length === 0) return originalText;
+
+    const result = [];
+    let currentIndex = 0;
+
+    ranges.forEach((range, index) => {
+        if (range.start < currentIndex) return;
+
+        if (range.start > currentIndex) {
+            result.push(
+                <span key={`text-${index}`}>
+                    {characters.slice(currentIndex, range.start).join("")}
+                </span>
+            );
+        }
+
+        result.push(
+            <mark
+                key={`highlight-${index}`}
+                className="message-search-text-highlight"
+            >
+                {characters.slice(
+                    range.start,
+                    range.end + 1
+                ).join("")}
+            </mark>
+        );
+
+        currentIndex = range.end + 1;
+    });
+
+    if (currentIndex < characters.length) {
+        result.push(
+            <span key="text-end">
+                {characters.slice(currentIndex).join("")}
+            </span>
+        );
+    }
+
+    return result;
+}
+
 function formatFileSize(bytes) {
     if (bytes < 1024) {
         return `${bytes} B`;
@@ -143,6 +257,51 @@ function getFileType(fileName) {
     };
 }
 
+function parseChatMessageContent(content) {
+    if (typeof content !== "string") {
+        return {
+            text: "",
+            attachments: [],
+        };
+    }
+
+    try {
+        const parsed = JSON.parse(content);
+
+        if (
+            parsed?.kind === "webchat_message" &&
+            parsed.version === 1
+        ) {
+            return {
+                text: parsed.text || "",
+                attachments: Array.isArray(parsed.attachments)
+                    ? parsed.attachments
+                    : [],
+            };
+        }
+    } catch {
+    }
+
+    return {
+        text: content,
+        attachments: [],
+    };
+}
+
+function getMessageSearchContent(content) {
+    const parsed = parseChatMessageContent(content);
+
+    const attachmentNames = parsed.attachments
+        .map((attachment) => attachment.fileName || "")
+        .filter(Boolean);
+    return [
+        parsed.text,
+        ...attachmentNames,
+    ]
+        .filter(Boolean)
+        .join(" ");
+}
+
 const EMPTY_AVATARS = {};
 
 function ChatWindow({
@@ -155,7 +314,8 @@ function ChatWindow({
     mutedConversations = [],
     onToggleMuteConversation,
     pinnedConversations = [],
-    onTogglePinConversation
+    onTogglePinConversation,
+    onLeaveRoom,
 }) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
@@ -172,12 +332,20 @@ function ChatWindow({
     const [showCopyToast, setShowCopyToast] = useState(false);
     const copyToastTimerRef = useRef(null);
     const [selectedAttachments, setSelectedAttachments] = useState([]);
+    const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef(null);
     const imageInputRef = useRef(null);
     const selectedAttachmentsRef = useRef([]);
     const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
-
+    const [isMessageSearchOpen, setIsMessageSearchOpen] = useState(false);
+    const [messageSearchQuery, setMessageSearchQuery] = useState("");
+    const [activeSearchResultIndex, setActiveSearchResultIndex] = useState(0);
+    const [highlightedMessageId, setHighlightedMessageId] = useState(null);
+    const [messageSenderFilter, setMessageSenderFilter] = useState("all");
+    const [messageStartDate, setMessageStartDate] = useState("");
+    const [messageEndDate, setMessageEndDate] = useState("");
+    const highlightTimerRef = useRef(null);
 
     const handleSaveRoomName = () => {
         if (!newGroupName.trim()) return;
@@ -233,6 +401,14 @@ function ChatWindow({
         };
     }, [activeMessageMenu]);
 
+    useEffect(() => {
+        return () => {
+            if (highlightTimerRef.current) {
+                clearTimeout(highlightTimerRef.current);
+            }
+        };
+    }, []);
+
     const [isInfoPanelOpen, setIsInfoPanelOpen] = useState(false);
     const membersByRoom = useSelector(
         (state) => state.chat.membersByRoom || {}
@@ -253,6 +429,74 @@ function ChatWindow({
             name: memberName,
             avatar: getSharedAvatar(memberName) || member.avatar || member.avatarUrl || "",
         };
+    });
+
+    const normalizeSenderId = (value) =>
+        String(value ?? "").trim().toLowerCase();
+
+    const currentUserIdentifiers = [
+        currentUser?.username,
+        currentUser?.id,
+    ]
+        .map(normalizeSenderId)
+        .filter(Boolean);
+
+    const senderOptions = [
+        {
+            value: "all",
+            label: "All",
+            identifiers: [],
+        },
+        {
+            value: "__me__",
+            label: "I",
+            identifiers: currentUserIdentifiers,
+        },
+    ];
+
+    const otherMembers = Number(conversation?.type) === 1
+        ? roomMembers
+        : [{
+            name: conversation?.name || "User",
+            username: conversation?.username,
+            userId: conversation?.userId,
+            id: conversation?.userId,
+        }];
+
+    otherMembers.forEach((member) => {
+        const identifiers = [
+            member?.username,
+            member?.userName,
+            member?.userId,
+            member?.id,
+            member?.name,
+        ]
+            .map(normalizeSenderId)
+            .filter(Boolean);
+
+        if (
+            identifiers.some((id) => currentUserIdentifiers.includes(id))
+        ) {
+            return;
+        }
+
+        const primaryIdentifier = identifiers[0];
+
+        if (!primaryIdentifier) return;
+
+        if (
+            senderOptions.some((option) =>
+                option.identifiers.some((id) => identifiers.includes(id))
+            )
+        ) {
+            return;
+        }
+
+        senderOptions.push({
+            value: `member:${primaryIdentifier}`,
+            label: member?.name || member?.username || member?.userName || primaryIdentifier,
+            identifiers,
+        });
     });
 
     const handleOpenGroupMemberProfile = (senderId) => {
@@ -333,6 +577,123 @@ function ChatWindow({
         return groups;
     }, {});
 
+    const normalizedSearchQuery = normalizeSearchText(messageSearchQuery);
+
+    const selectedSenderOption = senderOptions.find(
+        (option) => option.value === messageSenderFilter
+    );
+
+    const messageSearchResults = normalizedSearchQuery
+        ? messages.filter((item) => {
+            const matchesKeyword = normalizeSearchText(
+                getMessageSearchContent(item.content)
+            ).includes(normalizedSearchQuery);
+
+            if (!matchesKeyword) return false;
+
+            if (messageSenderFilter !== "all") {
+                const senderId = normalizeSenderId(item.senderId);
+
+                const matchesSender =
+                    selectedSenderOption?.identifiers.includes(senderId);
+
+                if (!matchesSender) return false;
+            }
+
+            if (messageStartDate || messageEndDate) {
+                const messageDate = getMessageLocalDate(item.sentAt);
+
+                if (!messageDate) return false;
+
+                if (messageStartDate && messageDate < messageStartDate) {
+                    return false;
+                }
+
+                if (messageEndDate && messageDate > messageEndDate) {
+                    return false;
+                }
+            }
+
+            return true;
+        })
+        : [];
+
+    const messageSearchResultsForPanel = messageSearchResults.map((item) => ({
+        ...item,
+        searchPreview: getMessageSearchContent(item.content) || item.content,
+        searchTime: formatMessageDateTime(item.sentAt),
+    }));
+
+    const handleNavigateSearchResult = (index) => {
+        if (
+            index < 0 ||
+            index >= messageSearchResults.length
+        ) return;
+
+        const targetMessage = messageSearchResults[index];
+
+        if (!targetMessage?.id) {
+            console.warn("Message ID not found:", targetMessage);
+            return;
+        }
+
+        setActiveSearchResultIndex(index);
+        setHighlightedMessageId(String(targetMessage.id));
+
+        if (highlightTimerRef.current) {
+            clearTimeout(highlightTimerRef.current);
+        }
+
+        requestAnimationFrame(() => {
+            const element = document.getElementById(
+                `message-${targetMessage.id}`
+            );
+
+            if (!element) {
+                console.warn("Message element not found:", targetMessage.id);
+                return;
+            }
+
+            element.scrollIntoView({
+                behavior: "smooth",
+                block: "center",
+            });
+        });
+
+        highlightTimerRef.current = setTimeout(() => {
+            setHighlightedMessageId(null);
+        }, 2000);
+    };
+
+    const handleMessageSearchChange = (value) => {
+        setMessageSearchQuery(value);
+        setActiveSearchResultIndex(0);
+    };
+
+    const handleMessageSenderFilterChange = (value) => {
+        setMessageSenderFilter(value);
+        setActiveSearchResultIndex(0);
+        setHighlightedMessageId(null);
+    };
+
+    const handleMessageDateFilterChange = (type, value) => {
+        if (type === "start") {
+            setMessageStartDate(value);
+        } else if (type === "end") {
+            setMessageEndDate(value);
+        }
+
+        setActiveSearchResultIndex(0);
+        setHighlightedMessageId(null);
+    };
+
+    const handleClearMessageDateFilter = () => {
+        setMessageStartDate("");
+        setMessageEndDate("");
+        setActiveSearchResultIndex(0);
+        setHighlightedMessageId(null);
+    };
+
     const messageInputRef = useRef(null);
 
     const renderAttachmentIcon = (fileName) => {
@@ -342,13 +703,13 @@ function ChatWindow({
             pdf: <FileText size={23} className="file-icon-pdf" />,
             word: <FileText size={23} className="file-icon-word" />,
             excel: <FileSpreadsheet size={23} className="file-icon-excel" />,
-            powerpoint: <FileType size={23} className="file-icon-powerpoint" />,
+            powerpoint: <Presentation size={23} className="file-icon-powerpoint" />,
             text: <FileText size={23} className="file-icon-text" />,
             archive: <FileArchive size={23} className="file-icon-archive" />,
-            file: <File size={23} />,
+            file: <File size={23} className="file-icon-default" />,
         };
 
-        return icons[type.icon];
+        return icons[type.icon] || icons.file;
     };
 
     useEffect(() => {
@@ -385,17 +746,68 @@ function ChatWindow({
         };
     }, []);
 
-    const handleSend = () => {
+    const handleSend = async () => {
         const content = message.trim();
 
-        if (!content || !conversation) return;
+        if (!conversation || isUploading) return;
 
-        onSendMessage(content);
+        if (!content && selectedAttachments.length === 0) return;
 
-        setMessage("");
+        try {
+            setIsUploading(true);
 
-        if (messageInputRef.current) {
-            messageInputRef.current.style.height = "auto";
+            let messageToSend = content;
+
+            if (selectedAttachments.length > 0) {
+                const uploadedAttachments = await Promise.all(
+                    selectedAttachments.map(async (attachment) => {
+                        const file = attachment.file;
+                        if (file.type.startsWith("image/")) {
+                            const imageUrl = await uploadImage(file);
+
+                            return {
+                                resourceType: "image",
+                                url: imageUrl,
+                                fileName: file.name,
+                                mimeType: file.type,
+                                size: file.size,
+                            };
+                        }
+                        const uploadedFile = await uploadFile(file);
+
+                        return {
+                            ...uploadedFile,
+                        };
+                    })
+                );
+
+                messageToSend = JSON.stringify({
+                    kind: "webchat_message",
+                    version: 1,
+                    text: content,
+                    attachments: uploadedAttachments,
+                });
+            }
+
+            await onSendMessage(messageToSend);
+
+            setMessage("");
+
+            if (messageInputRef.current) {
+                messageInputRef.current.style.height = "auto";
+            }
+
+            handleClearAttachments();
+
+        } catch (error) {
+            console.error("[CHAT] Send attachment failed:", error);
+
+            alert(
+                error.message ||
+                "Cannot upload or send file. Please try again."
+            );
+        } finally {
+            setIsUploading(false);
         }
     };
 
@@ -418,7 +830,6 @@ function ChatWindow({
             handleSend();
         }
     };
-
 
     const handleAttachmentChange = (event) => {
         const files = Array.from(event.target.files || []);
@@ -801,9 +1212,36 @@ function ChatWindow({
 
                             <button
                                 type="button"
+                                className={`icon-button ${isMessageSearchOpen ? "active" : ""}`}
+                                title="Search messages"
+                                onClick={() => {
+                                    if (isMessageSearchOpen) {
+                                        setIsMessageSearchOpen(false);
+                                        setIsInfoPanelOpen(false);
+                                    } else {
+                                        setIsInfoPanelOpen(true);
+                                        setIsMessageSearchOpen(true);
+                                    }
+                                }}
+                            >
+                                <Search size={20} />
+                            </button>
+
+                            <button
+                                type="button"
                                 className="icon-button"
                                 title="More"
-                                onClick={() => setIsInfoPanelOpen((prev) => !prev)}
+                                onClick={() => {
+                                    setIsInfoPanelOpen((prev) => {
+                                        const nextState = !prev;
+
+                                        if (!nextState) {
+                                            setIsMessageSearchOpen(false);
+                                        }
+
+                                        return nextState;
+                                    });
+                                }}
                             >
                                 <MoreHorizontal size={21} />
                             </button>
@@ -846,18 +1284,18 @@ function ChatWindow({
                                             .toLowerCase();
 
                                     const senderAvatar = getSharedAvatar(item.senderId);
-
+                                    const parsedContent = parseChatMessageContent(item.content);
                                     return (
                                         <div
                                             id={`message-${item.id}`}
                                             key={messageMenuKey}
-                                            className={`message-row ${
-                                                isMine ? "message-mine" : "message-theirs"
-                                            } ${
-                                                isFirstInGroup ? "message-group-start" : "message-group-middle"
-                                            } ${
-                                                isLastInGroup ? "message-group-end" : ""
-                                            }`}
+                                            className={`message-row ${isMine ? "message-mine" : "message-theirs"
+                                                } ${isFirstInGroup ? "message-group-start" : "message-group-middle"
+                                                } ${isLastInGroup ? "message-group-end" : ""
+                                                } ${String(highlightedMessageId) === String(item.id)
+                                                    ? "message-search-highlight"
+                                                    : ""
+                                                }`}
                                         >
                                             {!isMine && (
                                                 isFirstInGroup ? (
@@ -901,10 +1339,100 @@ function ChatWindow({
                                             )}
 
                                             <div className="message-content">
-                                                <div className="message-bubble-wrapper">
-                                                    <div className="message-bubble">
-                                                        {item.content}
-                                                    </div>
+                                                <div className="message-content-wrapper">
+                                                    {parsedContent.attachments.length > 0 && (
+                                                        <div className="message-attachments">
+                                                            {[...parsedContent.attachments]
+                                                                .sort((a, b) => {
+                                                                    const aIsImage =
+                                                                        a.resourceType === "image" ||
+                                                                        a.mimeType?.startsWith("image/");
+
+                                                                    const bIsImage =
+                                                                        b.resourceType === "image" ||
+                                                                        b.mimeType?.startsWith("image/");
+
+                                                                    return Number(bIsImage) - Number(aIsImage);
+                                                                })
+                                                                .map((attachment, index) => {
+                                                                    const isImage =
+                                                                        attachment.resourceType === "image" ||
+                                                                        attachment.mimeType?.startsWith("image/");
+
+                                                                    const extension =
+                                                                        attachment.fileName?.split(".").pop()?.toUpperCase() || "FILE";
+
+                                                                    const formatFileSize = (bytes) => {
+                                                                        if (!bytes) return "";
+
+                                                                        if (bytes < 1024 * 1024) {
+                                                                            return `${(bytes / 1024).toFixed(1)} KB`;
+                                                                        }
+
+                                                                        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+                                                                    };
+
+                                                                    return isImage ? (
+                                                                        <a
+                                                                            key={`${attachment.url}-${index}`}
+                                                                            href={attachment.url}
+                                                                            target="_blank"
+                                                                            rel="noopener noreferrer"
+                                                                            className="message-image-link"
+                                                                        >
+                                                                            <img
+                                                                                src={attachment.url}
+                                                                                alt={attachment.fileName || "Shared image"}
+                                                                                className="message-image"
+                                                                                loading="lazy"
+                                                                            />
+                                                                        </a>
+                                                                    ) : (
+                                                                        <div
+                                                                            key={`${attachment.url}-${index}`}
+                                                                            className="message-file-card"
+                                                                        >
+                                                                            <div className={`message-file-icon file-${extension.toLowerCase()}`}>
+                                                                                {renderAttachmentIcon(attachment.fileName || "")}
+                                                                            </div>
+
+                                                                            <div className="message-file-info">
+                                                                                <div className="message-file-name">
+                                                                                    {renderHighlightedText(
+                                                                                        attachment.fileName || "Unnamed file",
+                                                                                        messageSearchQuery
+                                                                                    )}
+                                                                                </div>
+
+                                                                                <div className="message-file-meta">
+                                                                                    {extension}
+                                                                                    {attachment.size
+                                                                                        ? ` · ${formatFileSize(attachment.size)}`
+                                                                                        : ""}
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <a
+                                                                                href={attachment.url}
+                                                                                target="_blank"
+                                                                                rel="noopener noreferrer"
+                                                                                className="message-file-action"
+                                                                                title="Open file"
+                                                                            >
+                                                                                Open
+                                                                            </a>
+                                                                        </div>
+                                                                    );
+                                                                })}
+
+                                                        </div>
+                                                    )}
+
+                                                    {parsedContent.text && (
+                                                        <div className="message-bubble">
+                                                            {parsedContent.text}
+                                                        </div>
+                                                    )}
                                                 </div>
 
                                                 {isLastInGroup && (
@@ -1064,12 +1592,6 @@ function ChatWindow({
                             </div>
                         )}
 
-                        {selectedAttachments.length > 0 && (
-                            <p className="attachment-notice">
-                                Attachments are for preview only and cannot be sent yet.
-                            </p>
-                        )}
-
                         <div className="chat-input-toolbar">
                             <button type="button" className="icon-button" title="Attach file"
                                 onClick={() => fileInputRef.current?.click()}>
@@ -1104,8 +1626,11 @@ function ChatWindow({
                             <button
                                 className="send-button"
                                 onClick={handleSend}
-                                disabled={!message.trim()}
-                                title="Send message"
+                                disabled={
+                                    isUploading ||
+                                    (!message.trim() && selectedAttachments.length === 0)
+                                }
+                                title={isUploading ? "Uploading..." : "Send message"}
                             >
                                 <Send size={18} />
                             </button>
@@ -1130,7 +1655,22 @@ function ChatWindow({
                         status={conversation.status}
                         members={roomMembers}
                         presenceByUser={presenceByUser}
+                        roomOwner={conversation.owner || ""}
                         currentUsername={currentUser?.username || currentUser?.id}
+                        isMessageSearchOpen={isMessageSearchOpen}
+                        messageSearchQuery={messageSearchQuery}
+                        messageSearchResults={messageSearchResultsForPanel}
+                        activeSearchResultIndex={activeSearchResultIndex}
+                        senderOptions={senderOptions}
+                        messageSenderFilter={messageSenderFilter}
+                        onMessageSenderFilterChange={handleMessageSenderFilterChange}
+                        messageStartDate={messageStartDate}
+                        messageEndDate={messageEndDate}
+                        onMessageDateFilterChange={handleMessageDateFilterChange}
+                        onClearMessageDateFilter={handleClearMessageDateFilter}
+                        onMessageSearchChange={handleMessageSearchChange}
+                        onNavigateSearchResult={handleNavigateSearchResult}
+                        onCloseMessageSearch={() => { setIsMessageSearchOpen(false); setIsInfoPanelOpen(false); }}
                         isMuted={isConversationMuted(conversation, conversation?.type, mutedConversations)}
                         onToggleMute={() => onToggleMuteConversation?.(conversation, conversation?.type)}
                         isPinned={isConversationPinned(conversation, conversation?.type, pinnedConversations)}
@@ -1143,6 +1683,12 @@ function ChatWindow({
                             const roomId = conversation.id || conversation._id || conversation.name;
                             if (typeof onUpdateConversationName === "function") {
                                 onUpdateConversationName(roomId, newName);
+                            }
+                        }}
+                        onLeaveRoom={() => {
+                            const targetRoomName = conversation?.name;
+                            if (targetRoomName && typeof onLeaveRoom === "function") {
+                                onLeaveRoom(targetRoomName);
                             }
                         }}
                     />
@@ -1161,6 +1707,14 @@ function ChatWindow({
                 isOpen={isAddMemberOpen}
                 onClose={() => setIsAddMemberOpen(false)}
                 existingMembers={roomMembers.map((m) => m.name || m)}
+                roomName={conversation?.name || ""}
+                roomOwner={
+                    conversation?.owner ||
+                    conversation?.ownerName ||
+                    conversation?.createdBy ||
+                    conversation?.creator ||
+                    ""
+                }
                 onAddMembers={async (selectedMemberNames) => {
                     const roomName = conversation?.name;
                     const invitedBy = currentUser?.username || currentUser?.id || "";
@@ -1173,6 +1727,12 @@ function ChatWindow({
                     if (!roomName || targets.length === 0) return;
 
                     for (const targetName of targets) {
+                        const inviteMes = encodeGroupInviteMessage({
+                            roomName,
+                            invitedBy,
+                            targetUsername: targetName,
+                        });
+
                         createGroupInvite({
                             targetUsername: targetName,
                             roomName,
@@ -1180,16 +1740,13 @@ function ChatWindow({
                         });
 
                         try {
-                            await send("SEND_CHAT", {
-                                type: "people",
-                                to: targetName,
-                                mes: encodeGroupInviteMessage({ roomName, invitedBy }),
-                            });
+                            await sendPeopleChatMessage(targetName, inviteMes);
                         } catch (err) {
                             console.warn("[GROUP INVITE] Cannot send socket invite:", err);
                         }
                     }
 
+                    window.dispatchEvent(new Event("group-invites-updated"));
                     setIsAddMemberOpen(false);
                     alert(`Đã gửi lời mời vào nhóm "${roomName}" tới ${targets.length} thành viên.`);
                 }}

@@ -9,7 +9,7 @@ import { checkUserExist } from "../../features/user/services/userSocketService";
 import { fetchChatMessages, fetchRoomChatMessages, fetchRoomMembers, sendChatMessage, sendRoomMessage, receiveChatMessage, receiveRoomChatMessage, } from "../../features/chat/chatSlice";
 import { on } from "../../services/api/socketClient";
 import useTheme from "../../hooks/useTheme";
-import { joinRoom, getPeopleChatMessages, getRoomChatMessages, } from "../../features/chat/services/chatSocketService";
+import { joinRoom, getPeopleChatMessages, getRoomChatMessages, outRoom } from "../../features/chat/services/chatSocketService";
 import useConversationPresence from "../../features/presence/hooks/useConversationPresence";
 import { useLocation, useNavigate } from "react-router-dom";
 import { loadMutedConversations, saveMutedConversations, getConversationMuteKey, isConversationMuted } from "../../features/chat/services/mutedConversationService";
@@ -22,7 +22,8 @@ import { syncUnreadNotifications, markConversationNotificationsRead } from "../.
 import { fetchNotifications } from "../../features/notifications/notificationSlice";
 import useSettings from "../../features/settings/hooks/useSettings";
 import { getPinKey, loadPinnedConversations, savePinnedConversations } from "../../features/chat/services/pinnedConversationService";
-import { createGroupInvite, parseGroupInviteMessage } from "../../features/chat/services/groupInviteService";
+import { createGroupInvite, parseGroupInviteMessage, removeGroupInvite } from "../../features/chat/services/groupInviteService";
+
 const HIDDEN_ROOMS = new Set(
     [AVATAR_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
 );
@@ -55,6 +56,85 @@ const parseMessageDate = (value) => {
     return null;
 };
 
+const getMessagePreview = (content) => {
+    if (typeof content === "string" && content.startsWith("__GROUP_INVITE__:")) {
+        return "Group invitation";
+    }
+
+    try {
+        const parsed = JSON.parse(content);
+
+        if (
+            parsed?.kind === "webchat_message" &&
+            parsed.version === 1
+        ) {
+            const text = String(parsed.text || "").trim();
+
+            const attachments = Array.isArray(parsed.attachments)
+                ? parsed.attachments
+                : [];
+
+            if (attachments.length === 0) {
+                return text;
+            }
+
+            const imageCount = attachments.filter(
+                (item) => item.resourceType === "image"
+            ).length;
+
+            const fileAttachments = attachments.filter(
+                (item) => item.resourceType !== "image"
+            );
+
+            const getFileExtension = (fileName) => {
+                const extension = String(fileName || "")
+                    .split(".")
+                    .pop()
+                    .toLowerCase();
+
+                return extension && extension !== fileName.toLowerCase()
+                    ? extension.toUpperCase()
+                    : "FILE";
+            };
+
+            const attachmentLabels = [];
+
+            if (imageCount > 0) {
+                attachmentLabels.push(
+                    imageCount === 1
+                        ? "[Image]"
+                        : `[${imageCount} images]`
+                );
+            }
+
+            if (fileAttachments.length === 1) {
+                const file = fileAttachments[0];
+                const fileName =
+                    file.name ||
+                    file.fileName ||
+                    file.originalFilename ||
+                    "Unnamed file";
+
+                const extension = getFileExtension(fileName);
+
+                attachmentLabels.push(
+                    `[${extension}] ${fileName}`
+                );
+            } else if (fileAttachments.length > 1) {
+                attachmentLabels.push(
+                    `[Files] ${fileAttachments.length} files`
+                );
+            }
+
+            return [text, ...attachmentLabels]
+                .filter(Boolean)
+                .join(" ");
+        }
+    } catch {
+    }
+
+    return content;
+};
 
 function MainLayout() {
 
@@ -84,9 +164,13 @@ function MainLayout() {
 
             const parsedConversations = JSON.parse(savedConversations);
 
-            return Array.isArray(parsedConversations)
-                ? parsedConversations
-                : [];
+            if (!Array.isArray(parsedConversations)) return [];
+
+            return parsedConversations.map((conv) =>
+                String(conv?.lastMessage || "").includes("__GROUP_INVITE__:")
+                    ? { ...conv, lastMessage: "", unread: 0 }
+                    : conv
+            );
         } catch (error) {
             console.error("Cannot load conversations:", error);
             return [];
@@ -120,6 +204,57 @@ function MainLayout() {
                 ? prev.filter((item) => item !== key)
                 : [...prev, key]
         );
+    };
+
+    const handleLeaveRoom = async (roomName) => {
+        const trimmedName = String(roomName || "").trim();
+        if (!trimmedName) return;
+
+        try {
+            const response = await outRoom(trimmedName);
+
+            const normalizedTarget = trimmedName.toLowerCase();
+
+            setConversations((prev) => {
+                const next = prev.filter(
+                    (conv) =>
+                        !(
+                            Number(conv.type) === 1 &&
+                            String(conv.name || "").trim().toLowerCase() ===
+                            normalizedTarget
+                        )
+                );
+
+                const removedActive = prev.some(
+                    (conv) =>
+                        String(conv.id) === String(activeIdRef.current) &&
+                        Number(conv.type) === 1 &&
+                        String(conv.name || "").trim().toLowerCase() ===
+                        normalizedTarget
+                );
+
+                if (removedActive) {
+                    activeIdRef.current = null;
+                    setActiveId(null);
+                }
+
+                return next;
+            });
+
+            requestedRoomMembersRef.current.delete(trimmedName);
+
+            alert(
+                response?.mes ||
+                response?.data?.mes ||
+                "You left the room successfully!"
+            );
+        } catch (error) {
+            console.error("[OUT_ROOM] Failed:", error);
+            alert(
+                error?.message ||
+                "Room not found, or you are not a member (or you are the room owner)"
+            );
+        }
     };
 
     const [pinnedConversations, setPinnedConversations] = useState(() =>
@@ -241,53 +376,110 @@ function MainLayout() {
     };
 
     useEffect(() => {
-        const targetName = location.state?.selectedConversationName;
+        const targetName = String(location.state?.selectedConversationName || "").trim();
         const targetType = location.state?.type;
 
-        if (!targetName || conversations.length === 0) return;
+        if (!targetName) return;
+        if (handleNavigationRef.current === location.key) return;
 
         const matchedConversation = conversations.find(
             (item) =>
                 String(item.name || "").trim().toLowerCase() ===
-                String(targetName).trim().toLowerCase() &&
+                targetName.toLowerCase() &&
                 (targetType === undefined || Number(item.type) === Number(targetType))
         );
 
-        if (!matchedConversation) return;
+        if (matchedConversation) {
+            handleNavigationRef.current = location.key;
+            markNotificationsRead(matchedConversation);
 
-        if (handleNavigationRef.current === location.key) return;
-        handleNavigationRef.current = location.key;
-        markNotificationsRead(matchedConversation);
+            activeIdRef.current = matchedConversation.id;
+            setActiveId(matchedConversation.id);
 
-        activeIdRef.current = matchedConversation.id;
-        setActiveId(matchedConversation.id);
+            setConversations((prev) =>
+                prev.map((item) =>
+                    String(item.id) === String(matchedConversation.id)
+                        ? { ...item, unread: 0, lastReadAt: Date.now() }
+                        : item
+                )
+            );
 
-        setConversations((prev) =>
-            prev.map((item) =>
-                String(item.id) === String(matchedConversation.id)
-                    ? { ...item, unread: 0, lastReadAt: Date.now() }
-                    : item
-            )
-        );
+            if (Number(matchedConversation.type) === 1) {
+                requestedRoomMembersRef.current.delete(matchedConversation.name);
+                dispatch(fetchRoomMembers({ name: matchedConversation.name }));
+                dispatch(
+                    fetchRoomChatMessages({
+                        name: matchedConversation.name,
+                        page: 1,
+                    })
+                );
+            } else {
+                dispatch(
+                    fetchChatMessages({
+                        name: matchedConversation.name,
+                        page: 1,
+                    })
+                );
+            }
 
-        if (Number(matchedConversation.type) === 1) {
+            navigate(location.pathname, { replace: true, state: null });
+            return;
+        }
+        if (Number(targetType) === 1) {
+            handleNavigationRef.current = location.key;
+
+            const newRoomConversation = {
+                id: targetName,
+                name: targetName,
+                type: 1,
+                avatar: "",
+                status: null,
+                time: new Date().toLocaleTimeString("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                }),
+                lastMessage: "",
+                timestamp: Date.now(),
+                unread: 0,
+                labelId: labelAssignments[targetName] || null,
+            };
+
+            setConversations((prev) => {
+                const exists = prev.some(
+                    (item) =>
+                        Number(item.type) === 1 &&
+                        String(item.name || "").trim().toLowerCase() ===
+                        targetName.toLowerCase()
+                );
+                if (exists) return prev;
+                return [newRoomConversation, ...prev].sort(
+                    (a, b) => b.timestamp - a.timestamp
+                );
+            });
+
+            activeIdRef.current = newRoomConversation.id;
+            setActiveId(newRoomConversation.id);
+
+            requestedRoomMembersRef.current.delete(targetName);
+            dispatch(fetchRoomMembers({ name: targetName }));
             dispatch(
                 fetchRoomChatMessages({
-                    name: matchedConversation.name,
+                    name: targetName,
                     page: 1,
                 })
             );
-        } else {
-            dispatch(
-                fetchChatMessages({
-                    name: matchedConversation.name,
-                    page: 1,
-                })
-            );
-        }
 
-        navigate(location.pathname, { replace: true, state: null });
-    }, [location.state, location.key, location.pathname, conversations, dispatch, navigate]);
+            navigate(location.pathname, { replace: true, state: null });
+        }
+    }, [
+        location.state,
+        location.key,
+        location.pathname,
+        conversations,
+        labelAssignments,
+        dispatch,
+        navigate,
+    ]);
 
     const handleSearchUser = async (searchName) => {
         const trimmedName = searchName.trim();
@@ -442,6 +634,58 @@ function MainLayout() {
         }
     };
 
+    const handleAcceptGroupInvite = async (invite) => {
+        const roomName = String(invite?.roomName || "").trim();
+        const currentUser = String(authUser?.username || "").trim();
+        if (!roomName || !currentUser) return;
+
+        try {
+            if (typeof joinRoom === "function") {
+                await joinRoom(roomName);
+            }
+            if (invite.id) {
+                removeGroupInvite(currentUser, invite.id);
+            }
+            const newRoomConv = {
+                id: roomName,
+                name: roomName,
+                type: 1,
+                avatar: "",
+                status: null,
+                time: new Date().toLocaleTimeString("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                }),
+                lastMessage: `${currentUser} joined the group`,
+                timestamp: Date.now(),
+                unread: 0,
+                labelId: labelAssignments[roomName] || null,
+            };
+
+            setConversations((prev) => {
+                const exists = prev.some(
+                    (c) =>
+                        Number(c.type) === 1 &&
+                        String(c.name || "").trim().toLowerCase() === roomName.toLowerCase()
+                );
+                if (exists) return prev;
+                return [newRoomConv, ...prev].sort((a, b) => b.timestamp - a.timestamp);
+            });
+
+            activeIdRef.current = roomName;
+            setActiveId(roomName);
+
+            requestedRoomMembersRef.current.delete(roomName);
+            await Promise.allSettled([
+                dispatch(fetchRoomMembers({ name: roomName })),
+                dispatch(fetchRoomChatMessages({ name: roomName, page: 1 })),
+            ]);
+        } catch (error) {
+            console.error("[ACCEPT_GROUP_INVITE] Failed:", error);
+            alert(error?.message || "Không thể tham gia nhóm lúc này.");
+        }
+    };
+
     const handleBackToConversationList = () => {
         activeIdRef.current = null;
         setActiveId(null);
@@ -493,7 +737,7 @@ function MainLayout() {
                             String(conversationName || "").trim().toLowerCase()
                             ? {
                                 ...conversation,
-                                lastMessage: `You: ${result.mes}`,
+                                lastMessage: `You: ${getMessagePreview(result.mes)}`,
                                 time: sentAt?.toLocaleTimeString("en-US", {
                                     hour: "2-digit",
                                     minute: "2-digit",
@@ -636,6 +880,7 @@ function MainLayout() {
         messagesByUser,
         messagesByRoom,
         membersByRoom,
+        ownerByRoom,
         loadingByUser,
         loadingByRoom,
         errorByUser,
@@ -665,17 +910,23 @@ function MainLayout() {
             }
 
             const members = membersByRoom?.[conversation.name] || [];
+            const roomOwner =
+                ownerByRoom?.[conversation.name] ||
+                (members.length === 1 ? members[0]?.name || "" : "");
 
             const onlineCount = members.filter(
                 (member) => presenceByUser[member.name] === true
             ).length;
 
             return {
-                ...conversation, memberCount: members.length, onlineCount,
+                ...conversation,
+                owner: roomOwner,
+                memberCount: members.length,
+                onlineCount,
                 membersLoaded: Array.isArray(membersByRoom?.[conversation.name]),
             };
         });
-    }, [conversationsWithStatus, membersByRoom, presenceByUser, avatarByUser]);
+    }, [conversationsWithStatus, membersByRoom, ownerByRoom, presenceByUser, avatarByUser]);
 
     const orderedConversations = useMemo(() => {
         const withPin = conversationsWithGroupPresence.map((conversation) => ({
@@ -715,6 +966,7 @@ function MainLayout() {
                 ? messagesByRoom[activeConversation.name] || []
                 : messagesByUser[activeConversation.name] || []
         )
+            .filter((message) => !parseGroupInviteMessage(message.mes))
             .map((message) => {
                 const date =
                     parseMessageDate(message.createAt) ||
@@ -829,6 +1081,20 @@ function MainLayout() {
                             error
                         );
                     }
+                    messages = messages.filter((msg) => {
+                        const invite = parseGroupInviteMessage(msg?.mes);
+                        if (!invite) return true;
+
+                        const sender = normalizeName(msg?.name || msg?.own);
+                        if (sender && sender !== currentUsername && authUser?.username) {
+                            createGroupInvite({
+                                targetUsername: authUser.username,
+                                roomName: invite.roomName,
+                                invitedBy: invite.invitedBy || msg.name,
+                            });
+                        }
+                        return false;
+                    });
                     const lastMessage = messages.reduce((latest, message) => {
                         const currentDate = parseMessageDate(
                             message.createAt || message.createTime
@@ -861,8 +1127,9 @@ function MainLayout() {
                         messageDate || actionDate
                     )?.getTime() || 0;
 
-                    const messageContent =
-                        lastMessage?.mes || lastMessage?.content || "";
+                    const messageContent = getMessagePreview(
+                        lastMessage?.mes || lastMessage?.content || ""
+                    );
 
                     const senderName =
                         lastMessage?.name || lastMessage?.own || "";
@@ -954,8 +1221,13 @@ function MainLayout() {
                         );
                     }).length;
 
+                    const existingHasInvite = String(
+                        existing?.lastMessage || ""
+                    ).includes("__GROUP_INVITE__:");
+
                     const hasNewerMessage =
                         existing &&
+                        !existingHasInvite &&
                         Number(existing.timestamp || 0) >
                         Number(item.timestamp || 0);
 
@@ -1106,16 +1378,19 @@ function MainLayout() {
 
                 const invitePayload = parseGroupInviteMessage(message.mes);
                 if (invitePayload) {
-                    if (authUser?.username) {
+                    const me = String(authUser?.username || "").trim().toLowerCase();
+                    const target = String(invitePayload.targetUsername || "").trim().toLowerCase();
+                    if (me && (!target || target === me)) {
                         createGroupInvite({
                             targetUsername: authUser.username,
                             roomName: invitePayload.roomName,
                             invitedBy: invitePayload.invitedBy || message.name,
                         });
+                        window.dispatchEvent(new Event("group-invites-updated"));
                     }
                     return;
                 }
-                
+
                 if (!message?.mes) return;
 
                 if (message.to === AVATAR_ROOM) {
@@ -1181,8 +1456,8 @@ function MainLayout() {
                                         ...conversation,
                                         lastMessage:
                                             isMine
-                                                ? `You: ${message.mes}`
-                                                : `${message.name || "Someone"}: ${message.mes}`,
+                                                ? `You: ${getMessagePreview(message.mes)}`
+                                                : `${message.name || "Someone"}: ${getMessagePreview(message.mes)}`,
                                         time: date.toLocaleTimeString("en-US", {
                                             hour: "2-digit",
                                             minute: "2-digit",
@@ -1230,8 +1505,8 @@ function MainLayout() {
                                 ? {
                                     ...conversation,
                                     lastMessage: isMine
-                                        ? `You: ${message.mes}`
-                                        : `${message.name}: ${message.mes}`,
+                                        ? `You: ${getMessagePreview(message.mes)}`
+                                        : `${message.name}: ${getMessagePreview(message.mes)}`,
                                     time: date.toLocaleTimeString("en-US", {
                                         hour: "2-digit",
                                         minute: "2-digit",
@@ -1293,6 +1568,7 @@ function MainLayout() {
                 onToggleMuteConversation={handleToggleMuteConversation}
                 pinnedConversations={pinnedConversations}
                 onTogglePinConversation={handleTogglePinConversation}
+                onLeaveRoom={handleLeaveRoom}
             />
 
         </div>
