@@ -25,8 +25,8 @@ const readJoinedGroupsForUser = (username, membersByRoom = {}) => {
     const items = Array.isArray(parsed)
       ? parsed
       : Array.isArray(parsed?.conversations)
-      ? parsed.conversations
-      : [];
+        ? parsed.conversations
+        : [];
 
     const seen = new Set();
 
@@ -110,9 +110,9 @@ export const GroupList = () => {
     const list = !keyword
       ? groups
       : groups.filter((group) => {
-          const displayName = String(group.customName || group.name || "").toLowerCase();
-          return displayName.includes(keyword);
-        });
+        const displayName = String(group.customName || group.name || "").toLowerCase();
+        return displayName.includes(keyword);
+      });
 
     return [...list].sort((a, b) => {
       const nameA = String(a.customName || a.name || "");
@@ -168,8 +168,8 @@ export const GroupList = () => {
           <UsersRound size={36} className="group-list-empty-icon" />
           <p className="group-list-empty-text">
             {searchTerm.trim()
-              ? "Không tìm thấy nhóm phù hợp."
-              : "Bạn chưa tham gia nhóm hoặc cộng đồng nào."}
+              ? "No matching groups found."
+              : "You haven't joined any groups or communities yet."}
           </p>
         </div>
       ) : (
@@ -206,7 +206,7 @@ export const GroupList = () => {
                         <div className="group-meta">
                           <div className="group-name">{displayTitle}</div>
                           <div className="group-sub">
-                            {group.memberCount ? `${group.memberCount} thành viên` : "Nhóm chat"}
+                            {group.memberCount ? `${group.memberCount} members` : "Group chat"}
                           </div>
                         </div>
                       </div>
