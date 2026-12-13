@@ -9,7 +9,7 @@ export default function PublicRoute() {
     if (initializing) {
         return (
             <div className="auth-loading">
-                Đang khôi phục phiên đăng nhập...
+                Restoring session...
             </div>
         );
     }
