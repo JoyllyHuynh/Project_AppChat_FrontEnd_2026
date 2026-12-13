@@ -5,8 +5,9 @@ import { fetchUsers, setSelectedUserProfile } from '../userSlice';
 import { sendFriendRequest } from "../services/userSocketService";
 import '../../../styles/friend-list.css';
 import UserProfilePanel from "./UserProfilePanel";
-import {checkUserOnline} from "../../presence/services/presenceSocketApi.js";
+import { checkUserOnline } from "../../presence/services/presenceSocketApi.js";
 import Avatar from "../../../components/common/Avatar";
+import { useNavigate } from 'react-router-dom';
 
 const EMPTY_AVATARS = {};
 
@@ -20,9 +21,23 @@ export const FriendList = () => {
     error,
     selectedUserProfile,
   } = useSelector((state) => state.user);
+  const navigate = useNavigate();
+  const handleMessageUser = (targetUser) => {
+    const targetName =
+      targetUser?.name || targetUser?.username || targetUser?.userName || '';
+    if (!targetName) return;
 
-    const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
-    const getSharedAvatar = (username) => avatarByUser[String(username || "").trim().toLowerCase()];
+    dispatch(setSelectedUserProfile(null));
+    navigate('/chat', {
+      state: {
+        selectedConversationName: targetName,
+        type: 0,
+      },
+    });
+  };
+
+  const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+  const getSharedAvatar = (username) => avatarByUser[String(username || "").trim().toLowerCase()];
 
   const [usersWithStatus, setUsersWithStatus] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -36,72 +51,72 @@ export const FriendList = () => {
 
 
   useEffect(() => {
-      let isMounted = true;
+    let isMounted = true;
 
-      const checkOnlineStatuses = async () => {
-          if (!rawUsers || rawUsers.length === 0) {
-              setUsersWithStatus([]);
-              return;
-          }
+    const checkOnlineStatuses = async () => {
+      if (!rawUsers || rawUsers.length === 0) {
+        setUsersWithStatus([]);
+        return;
+      }
 
-          const normalUsers = rawUsers.filter(
-              (user) => Number(user.type) === 0
+      const normalUsers = rawUsers.filter(
+        (user) => Number(user.type) === 0
+      );
+
+      setUsersWithStatus(
+        normalUsers.map((user) => ({
+          ...user,
+          isOnline: null,
+        }))
+      );
+
+      for (const user of normalUsers) {
+        if (!isMounted) return;
+
+        try {
+          console.log(
+            `[ONLINE CHECK] Checking: ${user.name}`
           );
 
-          setUsersWithStatus(
-              normalUsers.map((user) => ({
-                  ...user,
-                  isOnline: null,
-              }))
+          const isOnline = await checkUserOnline(user.name);
+
+          console.log(
+            `[ONLINE RESULT] ${user.name}: ${isOnline}`
           );
 
-          for (const user of normalUsers) {
-              if (!isMounted) return;
+          if (!isMounted) return;
 
-              try {
-                  console.log(
-                      `[ONLINE CHECK] Checking: ${user.name}`
-                  );
+          setUsersWithStatus((prev) =>
+            prev.map((item) =>
+              item.id === user.id
+                ? { ...item, isOnline }
+                : item
+            )
+          );
+        } catch (error) {
+          console.error(
+            `[ONLINE ERROR] ${user.name}:`,
+            error
+          );
 
-                  const isOnline = await checkUserOnline(user.name);
+          if (!isMounted) return;
 
-                  console.log(
-                      `[ONLINE RESULT] ${user.name}: ${isOnline}`
-                  );
+          setUsersWithStatus((prev) =>
+            prev.map((item) =>
+              item.id === user.id
+                ? { ...item, isOnline: null }
+                : item
+            )
+          );
+        }
+      }
+    };
 
-                  if (!isMounted) return;
+    checkOnlineStatuses();
 
-                  setUsersWithStatus((prev) =>
-                      prev.map((item) =>
-                          item.id === user.id
-                              ? { ...item, isOnline }
-                              : item
-                      )
-                  );
-              } catch (error) {
-                  console.error(
-                      `[ONLINE ERROR] ${user.name}:`,
-                      error
-                  );
-
-                  if (!isMounted) return;
-
-                  setUsersWithStatus((prev) =>
-                      prev.map((item) =>
-                          item.id === user.id
-                              ? { ...item, isOnline: null }
-                              : item
-                      )
-                  );
-              }
-          }
-      };
-
-      checkOnlineStatuses();
-
-      return () => {
-          isMounted = false;
-      };
+    return () => {
+      isMounted = false;
+    };
   }, [rawUsers]);
 
 
@@ -207,14 +222,14 @@ export const FriendList = () => {
               >
                 <div className="friend-avatar-wrapper" style={{ position: 'relative' }}>
                   <Avatar
-                      src={
-                          getSharedAvatar(user.name) ||
-                          user.avatar ||
-                          user.avatarUrl ||
-                          ""
-                      }
-                      alt={user.name || "User"}
-                      className="friend-avatar"
+                    src={
+                      getSharedAvatar(user.name) ||
+                      user.avatar ||
+                      user.avatarUrl ||
+                      ""
+                    }
+                    alt={user.name || "User"}
+                    className="friend-avatar"
                   />
                   {/* Chấm trạng thái online/offline */}
                   <span
@@ -266,15 +281,18 @@ export const FriendList = () => {
         ))}
       </div>
 
-        {selectedUserProfile && (
-            <UserProfilePanel
-                user={{...selectedUserProfile, avatar: getSharedAvatar(selectedUserProfile.name)
-                        || selectedUserProfile.avatar}}
-                onClose={() => dispatch(setSelectedUserProfile(null))}
-                sentRequests={sentRequests}
-                onSendFriendRequest={handleSendFriendRequest}
-            />
-        )}
+      {selectedUserProfile && (
+        <UserProfilePanel
+          user={{
+            ...selectedUserProfile, avatar: getSharedAvatar(selectedUserProfile.name)
+              || selectedUserProfile.avatar
+          }}
+          onClose={() => dispatch(setSelectedUserProfile(null))}
+          sentRequests={sentRequests}
+          onSendFriendRequest={handleSendFriendRequest}
+          onMessage={handleMessageUser}
+        />
+      )}
     </aside>
   );
 };
