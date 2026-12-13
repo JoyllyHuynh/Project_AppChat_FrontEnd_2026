@@ -18,13 +18,14 @@ const UserProfilePanel = ({
     onClose,
     sentRequests = {},
     onSendFriendRequest,
+    onMessage,
 }) => {
     const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
     const sharedAvatar = avatarByUser[
-            String(user?.name || user?.username || user?.userName || '')
-                .trim()
-                .toLowerCase()
-            ];
+        String(user?.name || user?.username || user?.userName || '')
+            .trim()
+            .toLowerCase()
+    ];
     if (!user) return null;
 
     const handleSendFriendRequest = () => {
@@ -50,11 +51,19 @@ const UserProfilePanel = ({
 
                 <div className="zalo-profile-content">
 
-                    <div className="zalo-profile-cover">
-                        <img
-                            src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&auto=format&fit=crop"
-                            alt="Cover"
-                        />
+                    <div
+                        className="zalo-profile-cover"
+                        style={{
+                            backgroundColor: '#ffffff',
+                            borderBottom: '1px solid #e5e7eb',
+                        }}
+                    >
+                        {(user.coverUrl || user.coverImage || user.cover) && (
+                            <img
+                                src={user.coverUrl || user.coverImage || user.cover}
+                                alt="Cover"
+                            />
+                        )}
                     </div>
 
                     <div className="zalo-profile-user-section">
@@ -109,7 +118,11 @@ const UserProfilePanel = ({
                                 </button>
                             )}
 
-                            <button className="zalo-action-btn primary">
+                            <button
+                                type="button"
+                                className="zalo-action-btn primary"
+                                onClick={() => onMessage?.(user)}
+                            >
                                 <MessageSquare size={18} />
                                 Message
                             </button>
