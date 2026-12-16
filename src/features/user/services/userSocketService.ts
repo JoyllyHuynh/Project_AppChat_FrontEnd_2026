@@ -7,7 +7,7 @@ export const checkUserExist = async (username) => {
         throw new Error("Username cannot be empty.");
     }
 
-    const data = await request("CHECK_USER_EXIST", {
+    const data = await request<{ status?: boolean }>("CHECK_USER_EXIST", {
         user: trimmedName,
     });
 
@@ -18,7 +18,7 @@ const onlineChecksInFlight = new Map();
 
 export const getUserList = async () => {
     try {
-        const data = await request("GET_USER_LIST", {});
+        const data = await request<Array<Record<string, unknown>>>("GET_USER_LIST", {});
 
         console.log("[GET_USER_LIST] Raw data:", data);
 

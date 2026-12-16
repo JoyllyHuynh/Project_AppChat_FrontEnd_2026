@@ -1,6 +1,6 @@
 export const userService = {
-  getFriends: async () => {
-    return new Promise((resolve) => {
+  getFriends: async (): Promise<Array<Record<string, unknown>>> => {
+    return new Promise<Array<Record<string, unknown>>>((resolve) => {
       setTimeout(() => {
         resolve([
           { id: 1, name: 'Nguyễn Văn A', status: 'online', avatar: '' },
@@ -10,8 +10,8 @@ export const userService = {
     });
   },
 
-  searchUsers: async (keyword) => {
-    return new Promise((resolve) => {
+  searchUsers: async (keyword: string): Promise<Array<Record<string, unknown>>> => {
+    return new Promise<Array<Record<string, unknown>>>((resolve) => {
       setTimeout(() => {
         const mockAllUsers = [
             { id: 1, name: 'Nguyễn Văn A', status: 'online', avatar: '' },

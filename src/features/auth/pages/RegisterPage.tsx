@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector } from '../../../app/hooks';
 import { Lock, User, UserPlus } from 'lucide-react';
 import AuthLayout from '../components/AuthLayout';
 import FormField from '../../../components/common/FormField';
 import Alert from '../../../components/common/Alert';
 import { clearAuthFeedback, register } from '../../../store/authSlice';
 import { validateRegister } from '../../../utils/validators';
-import useUsernameAvailability from "../hooks/useUsernameAvailbility.js";
+import useUsernameAvailability from "../hooks/useUsernameAvailbility";
 
 const TAKEN_MESSAGE = 'This username is already taken.';
 export default function RegisterPage() {
     const dispatch = useDispatch();
     const { loading, error } = useSelector((s) => s.auth);
     const [form, setForm] = useState({ username: '', password: '', confirmPassword: '', agree: false });
-    const [errors, setErrors] = useState({});
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({});
     const availability = useUsernameAvailability(form.username);
 
     useEffect(() => {

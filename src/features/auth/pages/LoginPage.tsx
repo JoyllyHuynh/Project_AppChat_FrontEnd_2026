@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector } from '../../../app/hooks';
 import { Lock, LogIn, User } from 'lucide-react';
 import AuthLayout from '../components/AuthLayout';
 import FormField from '../../../components/common/FormField';
@@ -12,7 +12,7 @@ export default function LoginPage() {
     const dispatch = useDispatch();
     const { loading, error } = useSelector((s) => s.auth);
     const [form, setForm] = useState({ username: '', password: '', remember: true });
-    const [errors, setErrors] = useState({});
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
     useEffect(() => {
         dispatch(clearAuthFeedback());

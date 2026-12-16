@@ -1,6 +1,38 @@
 
 import { request, send } from "../../../services/api/socketClient";
 
+interface RoomChatResponse {
+    chatData?: ChatMessage[];
+    chatMess?: ChatMessage[];
+    userList?: ChatMember[];
+    user?: ChatMember[];
+    own?: string;
+    owner?: string;
+    ownerName?: string;
+    createdBy?: string;
+    creator?: string;
+}
+
+interface ChatMessage {
+    mes?: string;
+    name?: string;
+    own?: string;
+    senderId?: string;
+    createAt?: string;
+    createTime?: string;
+    [key: string]: unknown;
+}
+
+interface ChatMember {
+    id?: string;
+    name?: string;
+    isOwner?: boolean;
+    owner?: boolean;
+    role?: string;
+    memberRole?: string;
+    [key: string]: unknown;
+}
+
 /**
  * Lấy lịch sử tin nhắn.
  * @param {string} name
@@ -12,7 +44,7 @@ export const getPeopleChatMessages = async (name, page = 1) => {
     }
 
     try {
-        const data = await request("GET_PEOPLE_CHAT_MES", {
+        const data = await request<ChatMessage[]>("GET_PEOPLE_CHAT_MES", {
             name: name.trim(),
             page,
         });
@@ -52,6 +84,7 @@ export const sendPeopleChatMessage = async (to, mes) => {
         return {
             to,
             mes: trimmedMessage,
+            name: "",
         };
     } catch (error) {
         console.error("[Chat API] SEND_CHAT failed:", error);
@@ -70,7 +103,7 @@ export const getRoomChatMessages = async (name, page = 1) => {
     }
 
     try {
-        const data = await request("GET_ROOM_CHAT_MES", {
+        const data = await request<RoomChatResponse>("GET_ROOM_CHAT_MES", {
             name: name.trim(),
             page,
         });
@@ -183,7 +216,7 @@ export const joinRoom = async (name) => {
             throw new Error("Room name cannot be empty.");
         }
 
-        const data = await request("JOIN_ROOM", {
+        const data = await request<{ name?: string; [key: string]: unknown }>("JOIN_ROOM", {
             name: trimmedName,
         });
 
@@ -209,7 +242,7 @@ export const outRoom = async (name) => {
             throw new Error("Tên phòng không được để trống.");
         }
 
-        const data = await request("OUT_ROOM", {
+        const data = await request<{ mes?: string; data?: { mes?: string }; [key: string]: unknown }>("OUT_ROOM", {
             name: trimmedName,
         });
 
@@ -224,7 +257,7 @@ export const outRoom = async (name) => {
 
 export const getUserList = async () => {
     try {
-        const data = await request("GET_USER_LIST", {});
+        const data = await request<ChatMember[]>("GET_USER_LIST", {});
 
         if (!Array.isArray(data)) {
             throw new Error("Dữ liệu danh sách người dùng không hợp lệ.");

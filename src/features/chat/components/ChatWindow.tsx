@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useLayoutEffect } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import type { ChangeEvent } from "react";
+import { useDispatch, useSelector } from "../../../app/hooks";
 import ChatInfoPanel from "./ChatInfoPanel";
 import UserProfilePanel from "../../user/components/UserProfilePanel";
 import AddMemberModal from "./AddMemberModal";
@@ -305,6 +306,66 @@ function getMessageSearchContent(content) {
 
 const EMPTY_AVATARS = {};
 
+interface ChatAttachmentState {
+    file: File;
+    id?: string;
+    previewUrl?: string;
+}
+
+interface ChatMessageState {
+    id?: string | number;
+    name?: string;
+    senderId?: string;
+    sentAt?: string;
+    time?: string;
+    createAt?: string;
+    mes?: string;
+    type?: number;
+    size?: number;
+    date?: string;
+    [key: string]: unknown;
+}
+
+interface ChatWindowProps {
+    conversation: {
+        id?: string;
+        _id?: string;
+        name?: string;
+        customName?: string;
+        type?: number;
+        owner?: string;
+        ownerName?: string;
+        createdBy?: string;
+        creator?: string;
+        avatar?: string;
+        status?: string;
+        members?: Array<Record<string, unknown> | string>;
+        membersLoaded?: boolean;
+        memberCount?: number;
+        onlineCount?: number;
+        [key: string]: unknown;
+    };
+    messages: ChatMessageState[];
+    currentUser: {
+        id?: string;
+        username?: string;
+        name?: string;
+        avatar?: string;
+        avatarUrl?: string;
+        [key: string]: unknown;
+    };
+    onSendMessage: (content: string) => Promise<void> | void;
+    onBack: () => void;
+    onUpdateConversationName: (roomId: string, name: string) => void;
+    mutedConversations?: string[];
+    onToggleMuteConversation?: (conversation: Record<string, unknown>, type?: number) => void;
+    pinnedConversations?: string[];
+    onTogglePinConversation?: (conversation: Record<string, unknown>, type?: number) => void;
+    onLeaveRoom?: (roomName: string) => void | Promise<void>;
+    conversations?: Record<string, unknown>[];
+    onDeleteRoom?: (roomName: string) => void;
+}
+
 function ChatWindow({
     conversation,
     messages,
@@ -317,7 +378,9 @@ function ChatWindow({
     pinnedConversations = [],
     onTogglePinConversation,
     onLeaveRoom,
-}) {
+    conversations,
+    onDeleteRoom = (_roomName: string) => {},
+}: ChatWindowProps) {
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
     const [selectedGroupMember, setSelectedGroupMember] = useState(null);
     const [message, setMessage] = useState("");
@@ -332,7 +395,7 @@ function ChatWindow({
     const messagesEndRef = useRef(null);
     const [showCopyToast, setShowCopyToast] = useState(false);
     const copyToastTimerRef = useRef(null);
-    const [selectedAttachments, setSelectedAttachments] = useState([]);
+    const [selectedAttachments, setSelectedAttachments] = useState<ChatAttachmentState[]>([]);
     const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef(null);
     const imageInputRef = useRef(null);
@@ -562,7 +625,7 @@ function ChatWindow({
         }
     }, [activeMessageMenu, messages]);
 
-    const groupedMessages = messages.reduce((groups, item) => {
+    const groupedMessages = messages.reduce<Record<string, { date: string; messages: ChatMessageState[] }>>((groups, item) => {
 
         const dateKey = getDateKey(item.sentAt);
 
@@ -832,7 +895,7 @@ function ChatWindow({
         }
     };
 
-    const handleAttachmentChange = (event) => {
+    const handleAttachmentChange = (event: ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(event.target.files || []);
         const isImageInput = event.target === imageInputRef.current;
 
@@ -1707,7 +1770,7 @@ function ChatWindow({
             <AddMemberModal
                 isOpen={isAddMemberOpen}
                 onClose={() => setIsAddMemberOpen(false)}
-                existingMembers={roomMembers.map((m) => m.name || m)}
+                existingMembers={roomMembers.map((m) => String(m.name || m.id || "")).filter(Boolean)}
                 roomName={conversation?.name || ""}
                 roomOwner={
                     conversation?.owner ||

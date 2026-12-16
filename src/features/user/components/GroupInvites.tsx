@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useSelector } from "react-redux";
+import { useSelector } from "../../../app/hooks";
 import { useNavigate } from "react-router-dom";
 import { Users, Check, X } from "lucide-react";
 import { joinRoom } from "../../chat/services/chatSocketService";

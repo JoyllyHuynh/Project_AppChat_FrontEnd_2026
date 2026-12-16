@@ -3,7 +3,7 @@ import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { userService } from "../../services/userService";
 import { getUserList } from "./services/userSocketService";
 
-export const fetchUsers = createAsyncThunk(
+export const fetchUsers = createAsyncThunk<Array<Record<string, unknown>>, void, { rejectValue: string }>(
     "user/fetchUsers",
     async (_, { rejectWithValue }) => {
         try {
@@ -16,7 +16,7 @@ export const fetchUsers = createAsyncThunk(
     }
 );
 
-export const searchServerUsers = createAsyncThunk(
+export const searchServerUsers = createAsyncThunk<Array<Record<string, unknown>>, void, { rejectValue: string }>(
     "user/searchServerUsers",
     async (_, { rejectWithValue }) => {
         try {
@@ -29,7 +29,7 @@ export const searchServerUsers = createAsyncThunk(
     }
 );
 
-export const fetchFriends = createAsyncThunk(
+export const fetchFriends = createAsyncThunk<Array<Record<string, unknown>>, void, { rejectValue: string }>(
     "user/fetchFriends",
     async (_, { rejectWithValue }) => {
         try {
@@ -40,7 +40,7 @@ export const fetchFriends = createAsyncThunk(
     }
 );
 
-export const searchUsers = createAsyncThunk(
+export const searchUsers = createAsyncThunk<Array<Record<string, unknown>>, string, { rejectValue: string }>(
     "user/searchUsers",
     async (keyword, { rejectWithValue }) => {
         try {
