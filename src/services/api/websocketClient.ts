@@ -1,17 +1,29 @@
 const WEBSOCKET_URL = "wss://chat.longapp.io.vn/chat/chat";
 
+interface WebSocketResponse {
+  event?: string;
+  status?: string;
+  mes?: string;
+  data?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
 class WebSocketClient {
+  socket: WebSocket | null;
+  listeners: Set<(message: WebSocketResponse) => void>;
+  connectPromise: Promise<void> | null;
+
   constructor() {
     this.socket = null;
     this.listeners = new Set();
     this.connectPromise = null;
   }
 
-  isConnected() {
+  isConnected(): boolean {
     return this.socket?.readyState === WebSocket.OPEN;
   }
 
-connect() {
+connect(): Promise<void> {
   if (this.isConnected()) {
     return Promise.resolve();
   }
@@ -20,7 +32,7 @@ connect() {
     return this.connectPromise;
   }
 
-  this.connectPromise = new Promise((resolve, reject) => {
+  this.connectPromise = new Promise<void>((resolve, reject) => {
     const socket = new WebSocket(WEBSOCKET_URL);
 
     this.socket = socket;
@@ -33,8 +45,8 @@ connect() {
       resolve();
     };
 
-    socket.onmessage = (event) => {
-      let message;
+    socket.onmessage = (event: MessageEvent<string>) => {
+      let message: WebSocketResponse;
 
       try {
         message = JSON.parse(event.data);
@@ -75,7 +87,7 @@ connect() {
   return this.connectPromise;
 }
 
-  send(event, data = {}) {
+  send(event: string, data: Record<string, unknown> = {}): void {
     if (!this.isConnected()) {
       throw new Error("WebSocket chưa được kết nối");
     }
@@ -93,7 +105,7 @@ connect() {
     console.log(`[WebSocket] Sent event: ${event}`, payload);
   }
 
-  onMessage(listener) {
+  onMessage(listener: (message: WebSocketResponse) => void): () => void {
     this.listeners.add(listener);
 
     return () => {

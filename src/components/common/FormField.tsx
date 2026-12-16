@@ -1,7 +1,26 @@
 import { useId, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
-export default function FormField({ label, icon: Icon, type = 'text', multiline = false, error, hint, success, ...props }) {
+interface FormFieldProps {
+    label?: string;
+    icon?: LucideIcon;
+    type?: string;
+    multiline?: boolean;
+    error?: string;
+    hint?: string;
+    success?: string;
+    name?: string;
+    placeholder?: string;
+    value?: string;
+    onChange?: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+    autoComplete?: string;
+    readOnly?: boolean;
+    disabled?: boolean;
+}
+
+export default function FormField({ label, icon: Icon, type = 'text', multiline = false, error, hint, success, ...props }: FormFieldProps) {
     const id = useId();
     const [visible, setVisible] = useState(false);
     const isPassword = type === 'password';
