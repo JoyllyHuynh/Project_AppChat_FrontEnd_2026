@@ -25,6 +25,10 @@ import { getPinKey, loadPinnedConversations, savePinnedConversations } from "../
 import { createGroupInvite, parseGroupInviteMessage, removeGroupInvite } from "../../features/chat/services/groupInviteService";
 import { fetchProfiles, setProfile } from "../../store/profileSlice";
 import { PROFILE_ROOM, parseProfileMessage } from "../../features/chat/services/profileRoomService";
+import {
+    useAppDispatch,
+    useAppSelector,
+} from "../../app/hooks";
 
 const HIDDEN_ROOMS = new Set(
     [AVATAR_ROOM, PROFILE_ROOM, "webchat_avatars_test"].map((name) => name.toLowerCase())
@@ -175,9 +179,9 @@ const getMessagePreview = (content) => {
 
 function MainLayout() {
 
-    const dispatch = useDispatch();
+    const dispatch = useAppDispatch();
 
-    const authUser = useSelector((state) => state.auth.user);
+    const authUser = useAppSelector((state) => state.auth.user);
 
     const username = authUser?.username?.trim().toLowerCase() || "guest";
 
@@ -911,7 +915,7 @@ function MainLayout() {
         users,
         usersLoading,
         error,
-    } = useSelector((state) => state.user);
+    } = useAppSelector((state) => state.user);
 
     const {
         messagesByUser,
@@ -924,7 +928,7 @@ function MainLayout() {
         errorByRoom,
         sending,
         sendError,
-    } = useSelector((state) => state.chat);
+    } = useAppSelector((state) => state.chat);
 
     const activeConversation = conversations.find(
         (item) => item.id === activeId
@@ -935,7 +939,7 @@ function MainLayout() {
 
     const presenceByUser = useVisiblePresence();
 
-    const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
+    const avatarByUser = useAppSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
     useEffect(() => {
         console.log("[AVATAR] byUser:", avatarByUser);
     }, [avatarByUser]);
