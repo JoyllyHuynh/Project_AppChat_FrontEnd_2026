@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useSelector } from "react-redux";
+import { useSelector } from "../../../app/hooks";
 import { useNavigate } from "react-router-dom";
 import { Search, UsersRound, MessageSquare } from "lucide-react";
 import "../../../styles/group-list.css";

@@ -48,7 +48,7 @@ export const getSession = () => {
 };
 
 export const login = async ({ username, password, remember }) => {
-    const data = await request('LOGIN', { user: username, pass: password });
+    const data = await request<{ RE_LOGIN_CODE: string }>('LOGIN', { user: username, pass: password });
     tokenStorage.save({ token: data.RE_LOGIN_CODE, user: { username } }, remember);
     setSession({ user: username, code: data.RE_LOGIN_CODE });
     writeProfile(username, { status: 'online' });

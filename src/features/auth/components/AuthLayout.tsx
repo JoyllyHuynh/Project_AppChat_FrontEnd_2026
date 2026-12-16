@@ -1,7 +1,24 @@
 import { Link } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 
-export default function AuthLayout({ title, subtitle, children, footer, panel }) {
+import type { ReactNode } from 'react';
+
+interface AuthPanel {
+    title: string;
+    text: string;
+    to: string;
+    cta: string;
+}
+
+interface AuthLayoutProps {
+    title: string;
+    subtitle: string;
+    children: ReactNode;
+    footer?: ReactNode;
+    panel?: AuthPanel;
+}
+
+export default function AuthLayout({ title, subtitle, children, footer, panel }: AuthLayoutProps) {
     return (
         <div className="auth-page">
             <div className={`auth-card ${panel ? 'with-panel' : ''}`}>

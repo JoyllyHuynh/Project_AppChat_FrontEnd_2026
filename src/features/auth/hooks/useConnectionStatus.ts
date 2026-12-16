@@ -11,7 +11,10 @@ export default function useConnectionStatus() {
     const [socketStatus, setSocketStatus] = useState(getConnectionStatus);
     const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
 
-    useEffect(() => onConnectionStatusChange(setSocketStatus), []);
+    useEffect(() => {
+        const unsubscribe = onConnectionStatusChange(setSocketStatus);
+        return () => unsubscribe();
+    }, []);
 
     useEffect(() => {
         const handleOnline = () => {

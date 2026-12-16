@@ -4,7 +4,16 @@ import { getUserList } from '../services/chatSocketService';
 import '../../../styles/add-member-modal.css';
 import Avatar from "../../../components/common/Avatar";
 
-export const AddMemberModal = ({ isOpen, onClose, onAddMembers, existingMembers = [] }) => {
+interface AddMemberModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onAddMembers: (members: string[]) => void | Promise<void>;
+    existingMembers?: string[];
+    roomName?: string;
+    roomOwner?: string;
+}
+
+export const AddMemberModal = ({ isOpen, onClose, onAddMembers, existingMembers = [] }: AddMemberModalProps) => {
     const [contacts, setContacts] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedUserIds, setSelectedUserIds] = useState([]);
@@ -16,15 +25,9 @@ export const AddMemberModal = ({ isOpen, onClose, onAddMembers, existingMembers 
                 setFetching(true);
                 try {
                     const data = await getUserList();
-                    let userArray = [];
+                    let userArray: Array<Record<string, unknown>> = [];
                     if (Array.isArray(data)) {
                         userArray = data;
-                    } else if (data && Array.isArray(data.users)) {
-                        userArray = data.users;
-                    } else if (data && Array.isArray(data.data)) {
-                        userArray = data.data;
-                    } else if (data && Array.isArray(data.list)) {
-                        userArray = data.list;
                     }
 
                     const filtered = userArray.filter(user => {
@@ -32,7 +35,7 @@ export const AddMemberModal = ({ isOpen, onClose, onAddMembers, existingMembers 
                             return false;
                         }
 
-                        const userName = user.name || user.username || user;
+                        const userName = String(user.name || user.username || user);
                         if (userName === existingMembers[0]) {
                             return false;
                         }

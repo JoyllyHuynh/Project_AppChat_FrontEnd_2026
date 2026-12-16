@@ -1,9 +1,12 @@
 const storageKey = (username) =>
     `webchat_pinned_${String(username || "guest").trim().toLowerCase()}`;
 
-export const getPinKey = (convOrName, type) => {
-    const name = typeof convOrName === "object" ? convOrName?.name : convOrName;
-    const kind = typeof convOrName === "object" ? convOrName?.type : type;
+export const getPinKey = (convOrName: unknown, type?: number): string | null => {
+    const record = typeof convOrName === "object" && convOrName !== null
+        ? convOrName as { name?: unknown; type?: unknown }
+        : null;
+    const name = record ? record.name : convOrName;
+    const kind = record ? record.type : type;
     const clean = String(name || "").trim().toLowerCase();
     if (!clean) return null;
     return `${Number(kind) === 1 ? "room" : "user"}:${clean}`;
