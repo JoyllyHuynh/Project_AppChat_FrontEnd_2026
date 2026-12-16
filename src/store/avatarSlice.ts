@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { AVATAR_ROOM, ensureAvatarRoom, parseAvatarMessage } from "../features/chat/services/avatarRoomService";
 import { getRoomChatMessages } from "../features/chat/services/chatSocketService";
+import type { PayloadAction } from "@reduxjs/toolkit";
 
 const PAGE_SIZE = 50;
 const MAX_PAGES = 5;
@@ -13,13 +14,13 @@ const toTime = (message) => {
     return Number.isNaN(time) ? 0 : time;
 };
 
-export const fetchAvatars = createAsyncThunk(
+export const fetchAvatars = createAsyncThunk<Record<string, string>, void, { rejectValue: string }>(
     "avatar/fetchAll",
     async (_, { rejectWithValue }) => {
         try {
             await ensureAvatarRoom();
 
-            const latest = {};
+            const latest: Record<string, { time: number; url: string }> = {};
 
             for (let page = 1; page <= MAX_PAGES; page++) {
                 const { messages } = await getRoomChatMessages(AVATAR_ROOM, page);
@@ -54,7 +55,7 @@ const avatarSlice = createSlice({
     name: "avatar",
     initialState: { byUser: {}, loaded: false },
     reducers: {
-        setAvatar(state, { payload }) {
+        setAvatar(state, { payload }: PayloadAction<{ username: string; url: string }>) {
             state.byUser[payload.username] = payload.url;
         },
     },

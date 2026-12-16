@@ -1,8 +1,10 @@
-let audioContext = null;
+let audioContext: AudioContext | null = null;
 
 export const playNotificationSound = () => {
     try {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        const AudioContextClass =
+            window.AudioContext ||
+            (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (!AudioContextClass) return;
 
         audioContext = audioContext || new AudioContextClass();

@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { AVATAR_ROOM, ensureAvatarRoom } from "../features/chat/services/avatarRoomService";
 import { getRoomChatMessages } from "../features/chat/services/chatSocketService";
 import { parseVisibilityMessage } from "../features/presence/services/visibilityService";
+import type { PayloadAction } from "@reduxjs/toolkit";
 
 const PAGE_SIZE = 50;
 const MAX_PAGES = 5;
@@ -14,10 +15,10 @@ const toTime = (value) => {
     return Number.isNaN(time) ? 0 : time;
 };
 
-export const fetchVisibility = createAsyncThunk("visibility/fetch", async () => {
+export const fetchVisibility = createAsyncThunk<Record<string, boolean>, void>("visibility/fetch", async () => {
     await ensureAvatarRoom();
 
-    const latest = {};
+    const latest: Record<string, { time: number; visible: boolean }> = {};
 
     for (let page = 1; page <= MAX_PAGES; page += 1) {
         const data = await getRoomChatMessages(AVATAR_ROOM, page);
@@ -46,7 +47,7 @@ const visibilitySlice = createSlice({
     name: "visibility",
     initialState: { hiddenByUser: {} },
     reducers: {
-        setVisibility(state, { payload }) {
+        setVisibility(state, { payload }: PayloadAction<{ username: string; visible: boolean }>) {
             state.hiddenByUser[payload.username] = !payload.visible;
         },
     },
