@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useDispatch } from "react-redux";
+import { useDispatch } from "../../../app/hooks";
 import { presenceUpdated } from "../presenceSlice";
 import { createPresencePoller } from "../services/presencePoller";
 import presenceService from "../services/presenceService";

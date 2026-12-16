@@ -1,4 +1,4 @@
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector } from "../../../app/hooks";
 import { LogOut, RotateCcw } from "lucide-react";
 import Alert from "../../../components/common/Alert";
 import Toggle from "../../../components/common/Toggle";

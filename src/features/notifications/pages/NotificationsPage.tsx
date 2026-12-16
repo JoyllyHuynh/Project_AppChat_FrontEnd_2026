@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector } from '../../../app/hooks';
 import { AtSign, Bell, CheckCheck, Info, Loader2, MessageSquare, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
 import Alert from '../../../components/common/Alert';
 import { clearNotifications, fetchNotifications, markAllAsRead, markAsRead, removeNotification, selectNotifications, selectUnreadCount } from '../notificationSlice';
@@ -34,7 +34,10 @@ export default function NotificationsPage() {
         () =>
             items
                 .filter((n) => (tab === 'unread' ? !n.read : true))
-                .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+                .sort((a, b) =>
+                    new Date(String(b.createdAt)).getTime() -
+                    new Date(String(a.createdAt)).getTime()
+                ),
         [items, tab]
     );
 

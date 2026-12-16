@@ -5,7 +5,7 @@ import { fetchUsers, setSelectedUserProfile } from '../userSlice';
 import { sendFriendRequest } from "../services/userSocketService";
 import '../../../styles/friend-list.css';
 import UserProfilePanel from "./UserProfilePanel";
-import { checkUserOnline } from "../../presence/services/presenceSocketApi";
+import { checkUserOnline } from "../../presence/services/presenceSocketApi.ts";
 import Avatar from "../../../components/common/Avatar";
 import { useNavigate } from 'react-router-dom';
 

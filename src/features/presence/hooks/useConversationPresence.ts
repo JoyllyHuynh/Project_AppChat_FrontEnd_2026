@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useSelector } from "react-redux";
+import { useSelector } from "../../../app/hooks";
 import { applyPresence, buildOnlineStatuses, getActiveOnlineStatus, pickPresenceNames} from "../services/presenceUtils";
 import usePresence from "./usePresence";
 import useVisiblePresence from "./useVisiblePresence";
@@ -15,7 +15,9 @@ export default function useConversationPresence(conversations, activeConversatio
     const groupMemberNames = useMemo(
         () => Object.values(membersByRoom || {})
             .flat()
-            .map((member) => member.name)
+            .map((member) => typeof member === "object" && member !== null
+                ? String((member as { name?: unknown }).name || "")
+                : String(member || ""))
             .filter(Boolean),
         [membersByRoom]
     );

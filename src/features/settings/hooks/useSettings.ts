@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector } from "../../../app/hooks";
 import { resetSettings, selectSettings, toggleSetting } from "../settingsSlice";
 
 export default function useSettings() {

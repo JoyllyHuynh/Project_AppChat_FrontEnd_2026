@@ -8,9 +8,9 @@ import PublicRoute from "../features/auth/components/PublicRoute";
 import FriendList from "../features/user/components/FriendList";
 import LoginPage from "../features/auth/pages/LoginPage";
 import RegisterPage from "../features/auth/pages/RegisterPage";
-import NotificationsPage from "../features/notifications/pages/NotificationsPage";
-import ProfilePage from "../features/profile/pages/ProfilePage";
-import SettingsPage from "../features/settings/pages/SettingsPage";
+import NotificationsPage from "../features/notifications/pages/NotificationsPage.tsx";
+import ProfilePage from "../features/profile/pages/ProfilePage.tsx";
+import SettingsPage from "../features/settings/pages/SettingsPage.tsx";
 import GroupList from "../features/user/components/GroupList";
 import GroupInvites from "../features/user/components/GroupInvites";
 
