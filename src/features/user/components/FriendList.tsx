@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector } from '../../../app/hooks';
 import { Search } from 'lucide-react';
 import { fetchUsers, setSelectedUserProfile } from '../userSlice';
 import { sendFriendRequest } from "../services/userSocketService";
 import '../../../styles/friend-list.css';
 import UserProfilePanel from "./UserProfilePanel";
-import { checkUserOnline } from "../../presence/services/presenceSocketApi.js";
+import { checkUserOnline } from "../../presence/services/presenceSocketApi";
 import Avatar from "../../../components/common/Avatar";
 import { useNavigate } from 'react-router-dom';
 

@@ -3,7 +3,46 @@ import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 
 import { getPeopleChatMessages, sendPeopleChatMessage, getRoomChatMessages, getRoomMembers, sendRoomChatMessage as sendRoomChatMessageService, } from "./services/chatSocketService";
 
-const parseMessageDate = (value) => {
+interface ChatMessage {
+    id?: string | number;
+    name?: string;
+    own?: string;
+    senderId?: string;
+    to?: string;
+    mes?: string;
+    type?: number;
+    createAt?: string;
+    _pending?: boolean;
+    [key: string]: unknown;
+}
+
+interface ChatNameArg {
+    name: string;
+    page?: number;
+}
+
+interface ChatSendArg {
+    to: string;
+    mes: string;
+    name: string;
+}
+
+interface ChatMember {
+    id?: string | number;
+    name?: string;
+    username?: string;
+    userName?: string;
+    avatar?: string;
+    avatarUrl?: string;
+    [key: string]: unknown;
+}
+
+interface ChatThunkReject {
+    name: string;
+    message: string;
+}
+
+const parseMessageDate = (value: unknown): Date | null => {
     if (value == null) return null;
 
     if (typeof value === "number") {
@@ -30,10 +69,10 @@ const parseMessageDate = (value) => {
     return null;
 };
 
-const hasMessageId = (message) =>
+const hasMessageId = (message: ChatMessage): boolean =>
     message.id != null && String(message.id) !== "0";
 
-const getMessageTimestamp = (message) => {
+const getMessageTimestamp = (message: ChatMessage): number => {
     const date = parseMessageDate(message.createAt);
 
     return date
@@ -42,9 +81,9 @@ const getMessageTimestamp = (message) => {
 };
 
 const normalizeText = (value) => String(value ?? "").trim().toLowerCase();
-const getSender = (m) => normalizeText(m.name || m.own || m.senderId);
+const getSender = (m: ChatMessage): string => normalizeText(m.name || m.own || m.senderId);
 
-const areSameMessage = (first, second) => {
+const areSameMessage = (first: ChatMessage, second: ChatMessage): boolean => {
     if (first._pending && second._pending) return false;
 
     const sameContent =
@@ -69,7 +108,7 @@ const areSameMessage = (first, second) => {
     return diff <= (isPendingMatch ? 60000 : 10000);
 };
 
-const mergeMessages = (currentMessages, newMessages) => {
+const mergeMessages = (currentMessages: ChatMessage[], newMessages: ChatMessage[]): ChatMessage[] => {
     const merged = [...currentMessages];
 
     newMessages.forEach((message) => {
@@ -127,7 +166,11 @@ const mergeMessages = (currentMessages, newMessages) => {
 };
 
 
-export const fetchChatMessages = createAsyncThunk(
+export const fetchChatMessages = createAsyncThunk<
+    { name: string; messages: ChatMessage[]; page: number },
+    ChatNameArg,
+    { rejectValue: ChatThunkReject }
+>(
     "chat/fetchChatMessages",
     async ({ name, page = 1 }, { rejectWithValue }) => {
         try {
@@ -148,7 +191,11 @@ export const fetchChatMessages = createAsyncThunk(
     }
 );
 
-export const fetchRoomChatMessages = createAsyncThunk(
+export const fetchRoomChatMessages = createAsyncThunk<
+    { name: string; messages: ChatMessage[]; members: ChatMessage[] | null; owner: string; page: number },
+    ChatNameArg,
+    { rejectValue: ChatThunkReject }
+>(
     "chat/fetchRoomChatMessages",
     async ({ name, page = 1 }, { rejectWithValue }) => {
         try {
@@ -171,7 +218,11 @@ export const fetchRoomChatMessages = createAsyncThunk(
     }
 );
 
-export const fetchRoomMembers = createAsyncThunk(
+export const fetchRoomMembers = createAsyncThunk<
+    { name: string; members: ChatMessage[]; owner: string },
+    { name: string },
+    { rejectValue: ChatThunkReject }
+>(
     "chat/fetchRoomMembers",
     async ({ name }, { rejectWithValue }) => {
         try {
@@ -193,7 +244,11 @@ export const fetchRoomMembers = createAsyncThunk(
     }
 );
 
-export const sendRoomMessage = createAsyncThunk(
+export const sendRoomMessage = createAsyncThunk<
+    ChatMessage,
+    ChatSendArg,
+    { rejectValue: string }
+>(
     "chat/sendRoomMessage",
     async ({ to, mes, name }, { rejectWithValue }) => {
         try {
@@ -219,7 +274,11 @@ export const sendRoomMessage = createAsyncThunk(
     }
 );
 
-export const sendChatMessage = createAsyncThunk(
+export const sendChatMessage = createAsyncThunk<
+    ChatMessage,
+    ChatSendArg,
+    { rejectValue: string }
+>(
     "chat/sendChatMessage",
     async ({ to, mes, name }, { rejectWithValue }) => {
         try {
@@ -249,13 +308,13 @@ const chatSlice = createSlice({
     name: "chat",
 
     initialState: {
-        messagesByUser: {},
-        loadingByUser: {},
-        errorByUser: {},
-        messagesByRoom: {},
-        membersByRoom: {},
-        loadingByRoom: {},
-        errorByRoom: {},
+        messagesByUser: {} as Record<string, ChatMessage[]>,
+        loadingByUser: {} as Record<string, boolean>,
+        errorByUser: {} as Record<string, string | null>,
+        messagesByRoom: {} as Record<string, ChatMessage[]>,
+        membersByRoom: {} as Record<string, ChatMember[]>,
+        loadingByRoom: {} as Record<string, boolean>,
+        errorByRoom: {} as Record<string, string | null>,
         sendingRoom: false,
         sendRoomError: null,
         sending: false,

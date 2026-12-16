@@ -9,9 +9,25 @@ import {
 } from 'lucide-react';
 
 import '../../../styles/friend-list.css';
-import { useSelector } from 'react-redux';
+import { useSelector } from '../../../app/hooks';
 
 const EMPTY_AVATARS = {};
+
+interface UserProfilePanelProps {
+    user: {
+        name?: string;
+        username?: string;
+        userName?: string;
+        avatar?: string | null;
+        status?: string;
+        online?: boolean;
+        [key: string]: unknown;
+    } | null;
+    onClose: () => void;
+    sentRequests?: Record<string, boolean>;
+    onSendFriendRequest?: (targetUser?: unknown) => void;
+    onMessage?: (targetUser?: unknown) => void;
+}
 
 const UserProfilePanel = ({
     user,
@@ -19,7 +35,7 @@ const UserProfilePanel = ({
     sentRequests = {},
     onSendFriendRequest,
     onMessage,
-}) => {
+}: UserProfilePanelProps) => {
     const avatarByUser = useSelector((state) => state.avatar?.byUser ?? EMPTY_AVATARS);
     const sharedAvatar = avatarByUser[
         String(user?.name || user?.username || user?.userName || '')
@@ -60,7 +76,7 @@ const UserProfilePanel = ({
                     >
                         {(user.coverUrl || user.coverImage || user.cover) && (
                             <img
-                                src={user.coverUrl || user.coverImage || user.cover}
+                                src={String(user.coverUrl || user.coverImage || user.cover)}
                                 alt="Cover"
                             />
                         )}

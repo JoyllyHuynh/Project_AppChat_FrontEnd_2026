@@ -2,6 +2,13 @@ import { webSocketClient } from "../../../services/api/websocketClient";
 
 const SESSION_KEY = "webchat.socketSession";
 
+interface SocketAuthResponse {
+  event?: string;
+  status?: string;
+  data?: { RE_LOGIN_CODE?: string };
+  [key: string]: unknown;
+}
+
 const saveSession = (username, code, remember) => {
   const storage = remember ? localStorage : sessionStorage;
   const otherStorage = remember ? sessionStorage : localStorage;
@@ -31,9 +38,9 @@ export const clearSession = () => {
   sessionStorage.removeItem(SESSION_KEY);
 };
 
-const waitForEvent = (expectedEvent, timeout = 10000) => {
-  return new Promise((resolve, reject) => {
-    let unsubscribe;
+const waitForEvent = (expectedEvent: string, timeout = 10000): Promise<SocketAuthResponse> => {
+  return new Promise<SocketAuthResponse>((resolve, reject) => {
+    let unsubscribe: (() => void) | undefined;
 
     const timer = setTimeout(() => {
       unsubscribe?.();

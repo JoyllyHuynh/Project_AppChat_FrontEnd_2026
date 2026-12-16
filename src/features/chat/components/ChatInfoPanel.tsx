@@ -16,7 +16,7 @@ import {
   Info,
 } from 'lucide-react';
 import '../../../styles/chat-info-panel.css';
-import { useSelector } from 'react-redux';
+import { useSelector } from '../../../app/hooks';
 import { createPortal } from 'react-dom';
 import Avatar from "../../../components/common/Avatar";
 
@@ -61,6 +61,7 @@ export const ChatInfoPanel = ({
   onRemoveMember,
   onRenameRoom,
   onLeaveRoom,
+  onDeleteRoom = () => {},
   isMessageSearchOpen = false,
   messageSearchQuery = '',
   messageSearchResults = [],
@@ -165,9 +166,16 @@ export const ChatInfoPanel = ({
       if (candidates.includes(normalizedKey)) {
         if (val === true) return 'online';
         if (val === false) return 'offline';
-        const rawStatus = typeof val === 'string' ? val : val?.status;
-        if (rawStatus === 'online' || val?.online === true) return 'online';
-        if (rawStatus === 'offline' || val?.online === false) return 'offline';
+        const rawStatus = typeof val === 'string'
+          ? val
+          : typeof val === 'object' && val !== null
+            ? String((val as { status?: unknown }).status || '')
+            : '';
+        const online = typeof val === 'object' && val !== null
+          ? (val as { online?: unknown }).online
+          : undefined;
+        if (rawStatus === 'online' || online === true) return 'online';
+        if (rawStatus === 'offline' || online === false) return 'offline';
       }
     }
 

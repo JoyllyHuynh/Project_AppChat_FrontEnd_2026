@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useSelector } from '../../../app/hooks';
 
 export default function PublicRoute() {
     const user = useSelector((s) => s.auth.user);

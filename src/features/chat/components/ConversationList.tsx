@@ -10,15 +10,17 @@ import {
     Pin,
 } from "lucide-react";
 import { useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector } from "../../../app/hooks";
 import { searchServerUsers } from "../../user/userSlice";
 import Avatar from "../../../components/common/Avatar";
+import type { CSSProperties } from "react";
 
 const DEFAULT_LABEL_COLOR = "#3B82F6";
 
 function ConversationList({
     conversations,
-    onlineStatuses,
+    groupConversations,
+    onlineStatuses = {},
     activeId,
     onSelect,
     onSearchUser,
@@ -339,7 +341,7 @@ function ConversationList({
                             }`}
                         style={{
                             "--label-color": label.color,
-                        }}
+                        } as CSSProperties & Record<"--label-color", string>}
                         onClick={() => setSelectedLabelId(label.id)}
                     >
                         <span className="label-filter-dot"></span>
@@ -504,7 +506,7 @@ function ConversationList({
                                                     className="conversation-label-badge"
                                                     style={{
                                                         "--label-color": assignedLabel.color,
-                                                    }}
+                                                    } as CSSProperties & Record<"--label-color", string>}
                                                 >
                                                     <span className="conversation-label-dot"></span>
                                                     {assignedLabel.name}
@@ -565,7 +567,7 @@ function ConversationList({
                                                         className="conversation-label-dot"
                                                         style={{
                                                             "--label-color": label.color,
-                                                        }}
+                                                        } as CSSProperties & Record<"--label-color", string>}
                                                     ></span>
 
                                                     {label.name}
