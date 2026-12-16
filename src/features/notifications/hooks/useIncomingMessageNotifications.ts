@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector } from "../../../app/hooks";
 import { useLocation } from "react-router-dom";
 import { on } from "../../../services/api/socketClient";
 import { playNotificationSound } from "../../../utils/sound";
-import useSettings from "../../settings/hooks/useSettings";
+import useSettings from "../../settings/hooks/useSettings.ts";
 import { addNotification } from "../notificationSlice";
 import { buildMessageNotification } from "../services/messageNotification";
 import { loadMutedConversations } from "../../chat/services/mutedConversationService";

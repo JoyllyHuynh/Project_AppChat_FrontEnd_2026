@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { AVATAR_ROOM, ensureAvatarRoom } from "../features/chat/services/avatarRoomService";
 import { getRoomChatMessages } from "../features/chat/services/chatSocketService";
-import { parseVisibilityMessage } from "../features/presence/services/visibilityService";
+import { parseVisibilityMessage } from "../features/presence/services/visibilityService.ts";
 import type { PayloadAction } from "@reduxjs/toolkit";
 
 const PAGE_SIZE = 50;

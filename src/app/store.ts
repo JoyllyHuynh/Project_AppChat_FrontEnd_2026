@@ -1,12 +1,12 @@
 import { configureStore } from "@reduxjs/toolkit";
-import notificationReducer from "../features/notifications/notificationSlice";
+import notificationReducer from "../features/notifications/notificationSlice.ts";
 
 import authReducer from "../store/authSlice";
 import avatarReducer from "../store/avatarSlice";
 import userReducer from "../features/user/userSlice";
 import chatReducer from "../features/chat/chatSlice";
-import settingsReducer from "../features/settings/settingsSlice";
-import presenceReducer from "../features/presence/presenceSlice";
+import settingsReducer from "../features/settings/settingsSlice.ts";
+import presenceReducer from "../features/presence/presenceSlice.ts";
 import visibilityReducer from "../store/visibilitySlice";
 import profileReducer from "../store/profileSlice";
 

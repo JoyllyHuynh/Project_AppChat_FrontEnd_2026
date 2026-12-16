@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector } from "../../../app/hooks";
 import { AtSign, Camera, FileText, Mail, Pencil, Phone, Save, Trash2, User, X } from "lucide-react";
 import Avatar from "../../../components/common/Avatar";
 import FormField from "../../../components/common/FormField";
@@ -17,7 +17,14 @@ const STATUS_OPTIONS = [
     { value: "offline", label: "Offline" },
 ];
 
-const pickFields = ({ fullName, email, phone, bio }) => ({
+interface ProfileForm {
+    fullName: string;
+    email: string;
+    phone: string;
+    bio: string;
+}
+
+const pickFields = ({ fullName, email, phone, bio }: Partial<ProfileForm>): ProfileForm => ({
     fullName: fullName || "",
     email: email || "",
     phone: phone || "",
@@ -32,8 +39,8 @@ function ProfilePage() {
     const fileInputRef = useRef(null);
 
     const [editing, setEditing] = useState(false);
-    const [form, setForm] = useState(() => pickFields(user || {}));
-    const [errors, setErrors] = useState({});
+    const [form, setForm] = useState<ProfileForm>(() => pickFields(user || {}));
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({});
     const [uploading, setUploading] = useState(false);
 
     if (!user) return null;

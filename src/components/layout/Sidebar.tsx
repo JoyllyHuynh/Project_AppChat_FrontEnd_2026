@@ -15,7 +15,7 @@ import { useDispatch, useSelector } from "../../app/hooks";
 import { useNavigate, useLocation } from "react-router-dom";
 import { logout } from "../../store/authSlice";
 import Avatar from "../common/Avatar";
-import { fetchNotifications, selectUnreadCount, } from "../../features/notifications/notificationSlice";
+import { fetchNotifications, selectUnreadCount, } from "../../features/notifications/notificationSlice.ts";
 
 function Sidebar({ theme, onToggleTheme }) {
     const dispatch = useDispatch();

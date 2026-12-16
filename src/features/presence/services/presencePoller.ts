@@ -1,10 +1,10 @@
 export function createPresencePoller({
-    getNames,
-    check,
-    onResult,
-    intervalMs = 30000,
-    isVisible = () => true,
-}) {
+                                         getNames,
+                                         check,
+                                         onResult,
+                                         intervalMs = 30000,
+                                         isVisible = () => true,
+                                     }) {
     let timer = null;
     let stopped = true;
     let running = false;

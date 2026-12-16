@@ -2,23 +2,36 @@ import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import notificationService from "./services/notificationService";
 import { logout, restoreSession, sessionExpired } from "../../store/authSlice";
 
+interface NotificationPayload {
+    id: string;
+    type: string;
+    title: string;
+    body: string;
+    createdAt: string;
+    read: boolean;
+    conversation: string;
+    count: number;
+    sender: string;
+    room: string;
+}
+
 const toMessage = (err) => err?.message || "Something went wrong. Try again.";
 const usernameOf = (getState) => getState().auth.user?.username;
 
-export const fetchNotifications = createAsyncThunk(
+export const fetchNotifications = createAsyncThunk<NotificationPayload[], void, { rejectValue: string }>(
     "notifications/fetch",
     async (_, { signal, getState, rejectWithValue }) => {
         try {
             const username = usernameOf(getState);
             if (!username) return [];
-            return await notificationService.fetchNotifications({ signal, username });
+            return await notificationService.fetchNotifications({ username });
         } catch (err) {
             return rejectWithValue(toMessage(err));
         }
     }
 );
 
-export const addNotification = createAsyncThunk(
+export const addNotification = createAsyncThunk<NotificationPayload | null, NotificationPayload, { rejectValue: string }>(
     "notifications/add",
     async (notification, { getState, rejectWithValue }) => {
         try {

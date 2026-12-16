@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useSelector } from '../../../app/hooks';
-import NotificationListener from '../../notifications/components/NotificationListener';
+import NotificationListener from '../../notifications/components/NotificationListener.tsx';
 import ConnectionBanner from '../../../components/common/ConnectionBanner';
 
 export default function ProtectedRoute() {
